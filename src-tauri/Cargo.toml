@@ -1,0 +1,43 @@
+[package]
+name = "rustshell"
+version = "0.1.0"
+description = "RustShell - a modern SSH & local terminal client"
+authors = ["RustShell"]
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "rustshell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-clipboard-manager = "2.5.0"
+tauri-plugin-opener = "2.7.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "io-util", "macros", "net"] }
+russh = { version = "0.66.1", default-features = false, features = ["ring", "flate2", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+russh-sftp = "4.0.0"
+portable-pty = "0.9.0"
+futures = "0.3"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+aes-gcm = "0.10"
+rand = "0.8"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
