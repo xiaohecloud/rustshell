@@ -39,13 +39,70 @@ fn sh_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
 pub async fn fetch_snapshot(
     sessions: &Arc<SessionManager>,
     session_id: &str,
 ) -> Result<MonitorSnapshot, AppError> {
-    let command = format!("sh -c {}", sh_quote(SNAPSHOT_SCRIPT));
-    let output = sessions.ssh_exec(session_id, &command).await?;
-    parse_snapshot(&output)
+    // Transport the script as base64 and decode it remotely. This avoids nested
+    // single-quoted "sh -c '...'" wrappers with embedded newlines, which some SSH
+    // servers / jump-only environments reject or mangle.
+    let encoded = base64_encode(SNAPSHOT_SCRIPT.as_bytes());
+    let base64_command = format!("echo {encoded} | base64 -d | sh");
+    let base64_err: Option<AppError> = match sessions.ssh_exec(session_id, &base64_command).await {
+        Ok(output) if output.contains("@@HOST") => return parse_snapshot(&output),
+        Ok(output) => Some(AppError::new(
+            "MONITOR_ERROR",
+            format!(
+                "服务器返回了无法识别的状态输出：{}",
+                output
+                    .chars()
+                    .take(160)
+                    .collect::<String>()
+                    .replace('\n', " ")
+                    .replace('\r', " ")
+            ),
+        )),
+        Err(err) => Some(err),
+    };
+    // Fallback for minimal hosts without the base64 utility.
+    let legacy_command = format!("sh -c {}", sh_quote(SNAPSHOT_SCRIPT));
+    match sessions.ssh_exec(session_id, &legacy_command).await {
+        Ok(output) => parse_snapshot(&output),
+        Err(legacy_err) => Err(AppError::new(
+            "MONITOR_ERROR",
+            format!(
+                "采集服务器状态失败：{}；备用方式也失败：{}",
+                base64_err
+                    .map(|err| err.message)
+                    .unwrap_or_else(|| "无输出".to_string()),
+                legacy_err.message
+            ),
+        )),
+    }
 }
 
 fn section_lines<'a>(sections: &'a HashMap<String, Vec<String>>, name: &str) -> &'a [String] {
@@ -382,6 +439,14 @@ tmpfs             8123456        0   8123456       0% /run
 404 0.2 0.4 2048 sshd
 @@END
 ";
+
+    #[test]
+    fn base64_encodes_monitor_script_transport() {
+        assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
+        assert_eq!(base64_encode(b"a"), "YQ==");
+        assert_eq!(base64_encode(b"ab"), "YWI=");
+        assert!(!base64_encode(SNAPSHOT_SCRIPT.as_bytes()).contains('\n'));
+    }
 
     #[test]
     fn parses_linux_proc_snapshot() {

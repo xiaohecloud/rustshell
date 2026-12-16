@@ -409,7 +409,7 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
         <div className="sftp-placeholder">
           <div className="sftp-placeholder-icon"><SquareTerminal size={26} /></div>
           <h3>本地终端不支持 SFTP</h3>
-          <p>当前标签页是本地终端。切换到 SSH 标签页，或新建一个 SSH 会话后再使用文件管理。</p>
+          <p>当前标签页是本地终端。切换到 SSH 标签页，或新建一个 SSH 会话后再使用文件管理；在本地终端直接输入简单 ssh 命令（如 ssh user@host）会由 RustShell 接管并打开可用的 SSH 会话。</p>
         </div>
       )}
 

@@ -190,10 +190,50 @@ function updateLocalLineBuffer(buffer: string, data: string): string {
   for (const ch of data) {
     if (ch === "\x7f" || ch === "\b") next = next.slice(0, -1);
     else if (ch === "\x03" || ch === "\x15") next = "";
-    else if (ch === "\x1b" || ch === "\t") next = "";
+    else if (ch === "\t") next = "";
     else if (ch >= " ") next += ch;
   }
   return next;
+}
+
+// Strips terminal control sequences from input before tracking the local prompt
+// line. xterm reports focus in/out as ESC[I / ESC[O through onData, and shell
+// editing keys arrive as CSI/SS3 sequences; those must never become part of the
+// tracked command text. Bracketed-paste markers are removed while keeping the
+// pasted text itself.
+function stripEscapeSequences(data: string): { text: string; hadOtherEscape: boolean } {
+  let text = "";
+  let hadOtherEscape = false;
+  let index = 0;
+  while (index < data.length) {
+    if (data[index] !== "\x1b") {
+      text += data[index];
+      index += 1;
+      continue;
+    }
+    if (data.startsWith("\x1b[I", index) || data.startsWith("\x1b[O", index)) {
+      index += 3;
+      continue;
+    }
+    if (data.startsWith("\x1b[200~", index) || data.startsWith("\x1b[201~", index)) {
+      index += 6;
+      continue;
+    }
+    hadOtherEscape = true;
+    const next = data[index + 1];
+    if (next === "[") {
+      index += 2;
+      while (index < data.length && (data.charCodeAt(index) < 0x40 || data.charCodeAt(index) > 0x7e)) {
+        index += 1;
+      }
+      if (index < data.length) index += 1;
+    } else if (next === "O") {
+      index += 3;
+    } else {
+      index += 2;
+    }
+  }
+  return { text, hadOtherEscape };
 }
 
 function profileToInput(profile: Profile, overrides?: Partial<ProfileInput>): ProfileInput {
@@ -1489,20 +1529,37 @@ export function App({ backend }: { backend: Backend }) {
     // quick connect. Commands with unsupported ssh options or multiple targets fall
     // through to the system ssh client; ping/ipconfig etc. run normally in the shell.
     if (source && source.kind === "local" && targets.length === 0) {
-      const isEnter = data === "\r" || data === "\n";
-      if (isEnter) {
-        const buffer = localInputBuffersRef.current.get(source.key) ?? "";
-        localInputBuffersRef.current.delete(source.key);
-        const sshTarget = buffer.trim() ? parseLocalSshCommand(buffer) : null;
-        if (sshTarget) {
-          handleQuickTarget(sshTarget, source.key);
-          return;
-        }
-      } else if (data.includes("\r") || data.includes("\n")) {
+      const parsedInput = stripEscapeSequences(data);
+      if (parsedInput.hadOtherEscape) {
+        // Arrow keys / history recall / other line editing makes the prompt content unknown.
         localInputBuffersRef.current.set(source.key, "");
-      } else {
-        const buffer = localInputBuffersRef.current.get(source.key) ?? "";
-        localInputBuffersRef.current.set(source.key, updateLocalLineBuffer(buffer, data));
+      }
+      const cleanedData = parsedInput.text;
+      if (cleanedData) {
+        const existing = localInputBuffersRef.current.get(source.key) ?? "";
+        const isSingleEnter = cleanedData === "\r" || cleanedData === "\n";
+        if (isSingleEnter) {
+          localInputBuffersRef.current.delete(source.key);
+          const sshTarget = existing.trim() ? parseLocalSshCommand(existing) : null;
+          if (sshTarget) {
+            handleQuickTarget(sshTarget, source.key);
+            return;
+          }
+        } else if (cleanedData.includes("\r") || cleanedData.includes("\n")) {
+          // A paste or multi-line chunk: if its first line is a simple ssh command and
+          // nothing follows, intercept before sending anything to the local shell.
+          localInputBuffersRef.current.delete(source.key);
+          const newlineIndex = cleanedData.search(/[\r\n]/);
+          const firstLine = (existing + cleanedData.slice(0, newlineIndex)).trim();
+          const rest = cleanedData.slice(newlineIndex).replace(/^[\r\n]+/, "");
+          const sshTarget = firstLine ? parseLocalSshCommand(firstLine) : null;
+          if (sshTarget && rest.trim() === "") {
+            handleQuickTarget(sshTarget, source.key);
+            return;
+          }
+        } else {
+          localInputBuffersRef.current.set(source.key, updateLocalLineBuffer(existing, cleanedData));
+        }
       }
     }
     const results = await Promise.allSettled([
