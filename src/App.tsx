@@ -267,6 +267,13 @@ interface DefaultAttemptsPlan {
   usernameOverride?: string;
 }
 
+
+function localShellUsesSshShim(program?: string): boolean {
+  if (!program) return false;
+  const base = program.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  return base === "powershell.exe" || base === "pwsh.exe" || base === "cmd.exe";
+}
+
 interface ConnectPlan {
   base: ConnectBase;
   cols: number;
@@ -438,6 +445,7 @@ export function App({ backend }: { backend: Backend }) {
   const snippetsRef = useRef(snippets);
   const sendSnippetRef = useRef<(snippet: Snippet) => void>(() => undefined);
   const localInputBuffersRef = useRef<Map<string, string>>(new Map());
+  const handleQuickTargetRef = useRef<((target: QuickTarget, replaceTabKey?: string) => void) | null>(null);
   const fallbackToLocalRef = useRef<((tab: SessionTab) => void) | null>(null);
   const infoRef = useRef(info);
   const settingsRef = useRef(settings);
@@ -552,12 +560,11 @@ export function App({ backend }: { backend: Backend }) {
     void backend
       .onTerminalData((event) => {
         const handler = terminalHandlersRef.current.get(event.sessionId);
-        if (handler) {
-          try {
-            handler(base64ToBytes(event.data));
-          } catch {
-            // Ignore malformed chunks rather than crashing the UI.
-          }
+        if (!handler) return;
+        try {
+          handler(base64ToBytes(event.data));
+        } catch {
+          // Ignore malformed chunks rather than crashing the UI.
         }
       })
       .then((unlisten) => {
@@ -1268,6 +1275,37 @@ export function App({ backend }: { backend: Backend }) {
     })();
   };
 
+  handleQuickTargetRef.current = handleQuickTarget;
+  const hasConnectedLocalTab = tabs.some((tab) => tab.kind === "local" && tab.status === "connected");
+  useEffect(() => {
+    if (isPreview || !hasConnectedLocalTab) return;
+    let cancelled = false;
+    let timer: number | null = null;
+    const poll = async () => {
+      try {
+        const requests = await backend.takeLocalSshRequests();
+        if (!cancelled) {
+          for (const request of requests) {
+            const source = tabsRef.current.find((t) => t.sessionId === request.sessionId);
+            if (!source || source.kind !== "local" || source.status !== "connected") continue;
+            const target = parseLocalSshCommand(request.command);
+            if (!target) continue;
+            localInputBuffersRef.current.delete(source.key);
+            handleQuickTargetRef.current?.(target, source.key);
+          }
+        }
+      } catch {
+        // Ignore transient polling errors.
+      }
+      if (!cancelled) timer = window.setTimeout(() => void poll(), 200);
+    };
+    timer = window.setTimeout(() => void poll(), 120);
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [backend, hasConnectedLocalTab]);
+
   const applyDefaultsState = (state: SessionDefaultsState) => {
     defaultsRef.current = state;
     setDefaultsState(state);
@@ -1528,7 +1566,9 @@ export function App({ backend }: { backend: Backend }) {
     // the resulting session has the same SFTP/monitor/default-config features as
     // quick connect. Commands with unsupported ssh options or multiple targets fall
     // through to the system ssh client; ping/ipconfig etc. run normally in the shell.
-    if (source && source.kind === "local" && targets.length === 0) {
+    const shellProgram = source.kind === "local" ? shellById(infoRef.current, source.localShell)?.program : undefined;
+    const shellUsesMiddleware = source.kind === "local" && !isPreview && localShellUsesSshShim(shellProgram);
+    if (source && source.kind === "local" && targets.length === 0 && !shellUsesMiddleware) {
       const parsedInput = stripEscapeSequences(data);
       if (parsedInput.hadOtherEscape) {
         // Arrow keys / history recall / other line editing makes the prompt content unknown.

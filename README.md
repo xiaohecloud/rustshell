@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.1.3-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.2.0-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -35,7 +35,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 - **复制粘贴**：`Ctrl+Shift+C/V`、选中即复制（可选）、右键菜单（复制 / 粘贴 / 全选 / 清空 / 查找）。
 - **快捷命令栏**：保存常用命令，点击即可发送到当前活动终端；按顺序自动绑定 `Ctrl+F1`、`Ctrl+F2` … `Ctrl+F12` 快捷键（命令条上显示快捷键标签）；支持删除。
 - **多会话同步输入（同时操作）**：点击标签栏右侧“同步输入”，勾选需要联动的会话（可全选，也可只选其中几个），开启后在任一已选会话中输入、粘贴或发送快捷命令，其余已选会话同步收到相同输入；顶部横幅实时显示同步组，可随时“管理”或“关闭同步”；未勾选的会话不受影响；已选会话关闭时会自动移出同步组，同步模式保持开启，可在顶部横幅随时“加入当前会话”/“关闭当前会话同步”，组内少于 2 个已连接会话时暂停广播。
-- **SSH 退出自动回落本地终端**：在 SSH 会话里输入 `exit`（或远程会话自然结束）后，不再停留在“会话已结束”界面，而是自动把该标签切换为本地 Shell（Windows 下为探测到的 PowerShell / CMD 等默认本地 Shell），可以继续运行 `ping`、`ipconfig` 等本机命令；在本地 Shell 输入简单 `ssh host` / `ssh user@host` 命令会被 RustShell 接管，按快速连接相同的流程（OpenSSH 配置、默认会话属性、主机密钥确认）重新连接，连接后的 SFTP、状态监控等功能与原会话一致。
+- **SSH 退出自动回落本地终端与本地 Shell 中间层**：在 SSH 会话里输入 `exit`（或远程会话自然结束）后，不再停留在“会话已结束”界面，而是自动把该标签切换为本地 Shell（Windows 下为探测到的 PowerShell / CMD 等默认本地 Shell），可以继续运行 `ping`、`ipconfig` 等本机命令。RustShell 启动 PowerShell / PowerShell 7 / CMD 时会在 PATH 最前面注入生成的 `ssh` 中间层（`ssh.cmd` + `ssh-shim.ps1`）：简单的 `ssh` 命令会被 RustShell 接管并按快速连接相同流程（OpenSSH 配置、默认会话属性、主机密钥确认）重新连接，连接后的 SFTP、状态监控等功能与原会话一致；其它命令原样放行，不支持的 ssh 选项仍交给系统 ssh。
 - **默认会话属性（多套配置 + 多认证方式顺序尝试 + 免保存直连）**：在设置中管理“配置1”“配置2”等多套命名默认属性，可添加、编辑、删除配置，点击圆点选择当前使用，并通过总开关启用或关闭。每套配置可包含多个按顺序尝试的认证方式（每个方式独立用户名，密码或公钥 + 可选口令），登录失败自动换下一种；顶部快速连接输入 `host` 或 `user@host[:port]` 回车即按当前配置直连，**不会创建已保存会话**；新建会话对话框也会自动带入当前配置并提供“仅本次连接”；所有认证方式都失败时会自动弹出“手动认证”窗口，可切换 **密码 / 公钥**（私钥文件 + 可选口令）并手动输入用户名和凭据继续连接（仅本次连接）。
 - **快速连接**：顶部输入 `host`、`user@host[:port]`、`host:port`、`[ipv6]:port` 或 `ssh://user@host:port`；默认属性已启用且当前配置可用时直接连接，否则打开预填的连接对话框。
 - **OpenSSH 配置（~/.ssh/config + ProxyJump）**：设置中可开启/关闭并查看本机 OpenSSH 配置解析结果；快速连接、新建会话或设置页的 Host 别名“连接”会自动匹配 Host / Match originalhost 规则，套用 HostName、User、Port、IdentityFile 与 ProxyJump（支持多级跳板机），效果类似在 cmd 中直接执行 `ssh 192.168.50.1`；跳板机使用其配置或默认私钥认证。
@@ -82,7 +82,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 │  commands (lib.rs) ── AppState { Store, SessionManager, ... } │
 │    ├─ ssh.rs       主机密钥探测、认证、打开 shell / 通道          │
 │    ├─ sessions.rs  会话表、读写任务、输出门控、退出事件            │
-│    ├─ local.rs     本地 Shell 探测、ConPTY / PTY 启动与 resize   │
+│    ├─ local.rs     本地 Shell / PTY 与 PowerShell/CMD ssh 中间层  │
 │    ├─ sftp.rs      list / mkdir / rename / delete / upload / download │
 │    └─ store.rs     profiles / known_hosts / session_defaults + AES-256-GCM │
 └──────────────────────────────────────────────────────────────┘
@@ -146,7 +146,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 - 首次连接未知主机时默认核对 SHA-256 指纹；可在设置 → 安全与数据开启“自动信任新服务器密钥”跳过首次确认，主机密钥变化仍会出现红色警告和旧指纹。
 - 连接框关闭后可能出现密码 / 私钥口令提示框；提示框中的“记住”会把凭据加密保存到对应会话。
 - **SSH 退出自动回落本地终端**：在 SSH 会话中执行 `exit` 或远程会话自然结束后，标签会自动切换为本地 Shell（默认本地终端，Windows 下为探测到的 PowerShell / CMD 等），而不是停留在“会话已结束”；可继续输入 `ping`、`ipconfig` 等本机命令。只有回落本地终端失败时才会保留“会话已结束”卡片（可重新连接或关闭标签）。
-- **在本地终端用 ssh 继续连接**：在本地 Shell 中输入简单的 `ssh host`、`ssh user@host`、`ssh host:port`、`ssh -p 端口 ...`、`ssh -l 用户 ...` 并回车，会由 RustShell 接管（该行不会交给系统 ssh），按与顶部快速连接完全相同的流程连接：OpenSSH 配置 / 默认会话属性、主机密钥确认、认证提示、SFTP 文件面板、服务器状态监控等都与快速连接一致；连接成功后新 SSH 标签会替换当前本地标签。带其他 ssh 选项（`-i`、`-v`、`-L`、`-o` 等）或带远程命令时，仍交给系统 `ssh` 执行。本地 Shell 自身输入 `exit` 则正常关闭标签。
+- **在本地终端用 ssh 继续连接（PowerShell / CMD 中间层）**：RustShell 启动 Windows PowerShell、PowerShell 7 或 CMD 本地终端时，会在该子进程的 PATH 最前面注入位于 `%APPDATA%\com.rustshell.desktop\ssh-shim` 的 `ssh.cmd` / `ssh-shim.ps1` 包装命令（仅影响 RustShell 打开的终端）。在本地 Shell 中输入简单的 `ssh host`、`ssh user@host`、`ssh host:port`、`ssh -p 端口 ...`、`ssh -l 用户 ...` 并回车时，由 shim 将请求写入本地请求目录并由 RustShell 接管，不启动系统 ssh；随后按与顶部快速连接完全相同的流程连接（OpenSSH 配置 / 默认会话属性、主机密钥确认、认证提示），连接成功后新 SSH 标签会替换当前本地标签，SFTP 文件面板与服务器状态监控随之可用。命令由真实的 PowerShell/CMD 执行，所以历史记录、粘贴、编辑、Tab 补全都由 shell 自身处理；`ping`、`ipconfig`、`echo` 等其它命令原样放行。带 `-i`、`-v`、`-L`、`-o` 等其他选项或带远程命令时，shim 直接交给系统 `ssh.exe` 执行。Git Bash / 自定义本地 Shell 仍使用旧的前端命令行识别作为兼容回退。本地 Shell 自身输入 `exit` 则正常关闭标签。
 
 ### 主题、字体与实时预览
 
@@ -284,7 +284,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 ## 测试与验证
 
 ```bash
-# Rust：15 个测试，覆盖加密存储、凭据持久化、默认配置多认证方式增删改/排序/凭据保留/启用开关/当前配置/v2 与 v1 旧格式迁移/按用户名与私钥路径匹配、OpenSSH 配置 Host/Match/ProxyJump 解析、监控脚本 base64 传输、known_hosts 状态转换、
+# Rust：18 个测试，覆盖加密存储、凭据持久化、默认配置多认证方式增删改/排序/凭据保留/启用开关/当前配置/v2 与 v1 旧格式迁移/按用户名与私钥路径匹配、OpenSSH 配置 Host/Match/ProxyJump 解析、监控脚本 base64 传输、本地 Shell ssh 中间层脚本与请求目录处理、known_hosts 状态转换、
 # 本机 ConPTY / cmd.exe 交互与退出、内嵌 SSH/SFTP 服务器上的
 # 主机密钥拒绝、密码错误、公钥认证、SFTP 子系统文件操作、SFTP exec 兼容模式回退、shell 交互、上传/下载/重命名/递归删除、远程监控 /proc 解析与 SSH exec 采集
 cargo test --manifest-path src-tauri/Cargo.toml --lib
@@ -298,7 +298,7 @@ pnpm build
 
 本次交付前已实际验证：
 
-- `cargo test --lib`：15 passed。
+- `cargo test --lib`：18 passed。
 - `pnpm test`：19 passed。
 - `pnpm build`：TypeScript 无错误，Vite 构建成功。
 - 浏览器预览端到端操作（模拟后端）：
@@ -330,6 +330,7 @@ pnpm build
   - 服务器状态监控：浏览器预览验证“文件 / 状态”标签切换、CPU/内存/磁盘/网络速率与趋势线、进程排行及 CPU/内存排序切换，2.6 秒自动刷新正常；Rust 进程内 SSH 服务器通过 exec 通道返回监控样例，验证 `monitor::fetch_snapshot` 端到端采集与解析；发布版桌面进程中调用 `monitor_snapshot`（无效会话 ID）返回 `SESSION_NOT_FOUND`，确认命令注册与前后端桥接正常。
   - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。
   - 本地 ssh 命令接管修复（真实桌面 + 真实本地 Shell）：定位到新开本地标签时 xterm 焦点事件 ESC[I / ESC[O 被计入输入缓冲导致命令不匹配；修复为忽略焦点/CSI 控制序列并兼容粘贴后，在新开 Windows PowerShell 标签中键入 `ssh <匹配规则的内网地址>` 会被 RustShell 接管并替换为 SSH 会话（而非启动系统 ssh），SFTP 与状态面板随新 SSH 标签恢复可用；`echo` 等普通本机命令仍正常执行。另验证无 OpenSSH 规则的主机（`ssh root@sh.bt.xiaohecloud.cn`）会进入默认配置尝试并弹出手动认证窗口；接管时立即向本地 Shell 发送 Ctrl+C 清空未执行命令行，取消手动认证后再按 Enter 只会得到新提示符，不会误执行遗留命令启动系统 ssh。
+  - 本地 Shell ssh 中间层（真实桌面）：PowerShell 与 CMD 会话均注入 `ssh.cmd`/`ssh-shim.ps1`；输入 `ssh root@sh.bt.xiaohecloud.cn` 时命令被中间层接管并转入 RustShell 连接流程（本机测试时目标返回 Disconnected 错误，不再启动系统 ssh，本地提示符干净）；`echo shim-works` / `echo cmd-ok` 等其它命令正常放行；`ssh -V` 命中回退分支并输出系统 `OpenSSH_for_Windows_9.5p2` 版本；输入 `ssh 11.86.66.1` 被接管并替换为 `hly@11.86.66.1` SSH 会话。
   - OpenSSH 配置（浏览器预览）：设置页“OpenSSH 配置”展示演示配置路径 `C:\Users\demo\.ssh\config`、Host 别名列表（带“连接”按钮）与 Match 规则；快速连接 `10.20.30.1` 时自动按匹配规则以 `ops` 用户和演示私钥建立会话（标签 `ops@10.20.30.1`，未套用默认配置的 root 凭据）；在设置页点击 `centos` 的“连接”后弹出目标主机密钥确认，信任后连接成功为 `root@192.168.60.128`。
   - 同步输入单独加入当前会话（浏览器预览）：打开 2 个 SSH 标签并启用同步后，在活动标签点击“关闭当前会话同步”，横幅仍保持“同步输入已开启”，显示已选 1 个会话、“加入当前会话”按钮与暂停广播提示；点击“加入当前会话”后横幅恢复“组内 2 个会话……”与同步标记，按钮切换回“关闭当前会话同步”。
   - SSH 退出回落本地终端与本地 ssh 接管（浏览器预览）：在同步组内两个 SSH 标签输入 `exit`，会话退出后各自在原标签位置变为本地 Windows PowerShell（显示 PS 提示符，无“会话已结束”遮罩），同步横幅继续开启并提示已选 0 个会话；在本地 PowerShell 输入 `echo fallback-ok` 正常输出；输入 `ssh 10.20.30.1`（命中演示 OpenSSH 匹配规则）回车后被 RustShell 接管并弹出目标主机密钥确认，信任后原本地标签被替换为 `ops@10.20.30.1` SSH 会话（标签数不变、状态栏显示 SSH 已连接），其他本地标签保留。
@@ -358,21 +359,21 @@ pnpm build
    ├─ Cargo.toml / tauri.conf.json / capabilities/default.json
    ├─ icons/                    # 应用图标（png / ico）
    └─ src/
-      ├─ main.rs / lib.rs       # 入口、AppState、24 个 Tauri 命令
+      ├─ main.rs / lib.rs       # 入口、AppState、25 个 Tauri 命令
       ├─ models.rs              # 前后端共享数据结构与错误类型
       ├─ store.rs               # 会话配置、默认会话属性、凭据加密、known_hosts
       ├─ monitor.rs             # SSH exec 采集远程 Linux CPU/内存/磁盘/网络/进程并解析
       ├─ ssh_config.rs          # OpenSSH ~/.ssh/config 解析、Host/Match 匹配与 ProxyJump 链
       ├─ ssh.rs                 # 主机密钥探测、认证、SSH 直接连接与 ProxyJump 隧道连接
       ├─ sessions.rs            # 会话管理与终端输出任务
-      ├─ local.rs               # 本地 Shell / PTY
+      ├─ local.rs               # 本地 Shell / PTY、PowerShell/CMD ssh 中间层脚本与请求目录
       ├─ sftp.rs                # SFTP 文件操作
       └─ ssh_tests.rs           # 进程内 SSH/SFTP 测试服务器与集成测试
 ```
 
 ### Tauri 命令清单
 
-`get_app_info`、`list_profiles`、`save_profile`、`delete_profile`、`get_session_defaults`、`save_session_defaults_profile`、`delete_session_defaults_profile`、`set_session_defaults_enabled`、`set_active_session_defaults`、`probe_host`、`get_ssh_config_info`、`resolve_ssh_target`、`connect_session`、`start_session`、`send_input`、`resize_session`、`close_session`、`sftp_list`、`sftp_mkdir`、`sftp_rename`、`sftp_delete`、`sftp_upload`、`sftp_download`、`monitor_snapshot`。
+`get_app_info`、`list_profiles`、`save_profile`、`delete_profile`、`get_session_defaults`、`save_session_defaults_profile`、`delete_session_defaults_profile`、`set_session_defaults_enabled`、`set_active_session_defaults`、`probe_host`、`take_local_ssh_requests`、`get_ssh_config_info`、`resolve_ssh_target`、`connect_session`、`start_session`、`send_input`、`resize_session`、`close_session`、`sftp_list`、`sftp_mkdir`、`sftp_rename`、`sftp_delete`、`sftp_upload`、`sftp_download`、`monitor_snapshot`。
 
 终端输出事件：`terminal-data`（`{ sessionId, data(base64) }`）；退出事件：`terminal-exit`（`{ sessionId, reason, exitCode }`）。
 
@@ -389,5 +390,5 @@ pnpm build
 - SFTP 兼容模式依赖服务器能通过 SSH exec 启动 `sftp-server`（OpenSSH 常见安装自带）；如果服务器既禁用 SFTP 子系统又缺少 `sftp-server`（或禁用 exec），文件面板会给出配置提示，无法提供文件管理。
 - 服务器状态监控目前依赖 Linux `/proc`、`df`、`ps` 与 SSH exec；非 Linux 主机或禁止 exec 的服务器无法采集状态（面板会显示错误原因），且进程列表可能因 `ps` 选项或权限差异为空。
 - OpenSSH 配置目前只读取默认路径 `~/.ssh/config`（不提供自定义路径设置）；跳板机仅支持无需口令的私钥认证，不支持跳板机密码、加密跳板机私钥、SSH Agent 与 ProxyCommand；跳板机主机密钥未纳入应用 known_hosts 校验；已保存的普通会话不会自动应用 OpenSSH 配置。
-- SSH 会话自然结束（如输入 `exit`）后自动切换到默认本地 Shell；在本地 Shell 中仅拦截简单的 `ssh [user@]host[:port]`、`ssh -p`、`ssh -l` 命令（支持直接键入与粘贴；终端焦点事件 / 方向键等控制序列不会污染命令识别，方向键历史调出的命令则仍交给系统 ssh），带其他选项（`-i`、`-v`、`-L`、`-o` 等）或远程命令时仍交给系统 ssh；拦截时若走连接对话框 / 手动认证流程，本地标签会保留而不是被替换，连接成功后新标签位于原位置。
+- SSH 会话自然结束（如输入 `exit`）后自动切换到默认本地 Shell；本地 Shell 中间层覆盖 Windows PowerShell / PowerShell 7 / CMD（通过注入 PATH 的 `ssh.cmd` 包装，仅支持简单 `ssh [user@]host[:port]`、`ssh -p`、`ssh -l` 命令，带 `-i`、`-v`、`-L`、`-o` 等选项、远程命令或通过方向键历史调出的命令仍交给系统 ssh）；Git Bash / 自定义 Shell 仍使用前端输入缓冲识别作为回退（忽略终端焦点/控制序列并支持粘贴，历史调出的 ssh 命令仍交给系统 ssh）；拦截时若走连接对话框 / 手动认证流程，本地标签会保留而不是被替换，连接成功后新标签位于原位置。
 - 网页预览模式的数据保存在浏览器 `localStorage`，密码仅作演示，不是真正的安全存储。

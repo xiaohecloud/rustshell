@@ -134,6 +134,11 @@ fn set_active_session_defaults(
 }
 
 #[tauri::command]
+fn take_local_ssh_requests() -> Vec<LocalSshRequest> {
+    local::take_local_ssh_requests()
+}
+
+#[tauri::command]
 async fn probe_host(
     host: String,
     port: u16,
@@ -457,6 +462,7 @@ pub fn run() {
             set_session_defaults_enabled,
             set_active_session_defaults,
             probe_host,
+            take_local_ssh_requests,
             get_ssh_config_info,
             resolve_ssh_target,
             connect_session,

@@ -138,6 +138,11 @@ export interface ProxyHop {
   identityFiles: string[];
 }
 
+export interface LocalSshRequest {
+  sessionId: string;
+  command: string;
+}
+
 export interface OpenSshTarget {
   matched: boolean;
   originalHost: string;

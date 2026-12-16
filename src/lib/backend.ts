@@ -5,6 +5,7 @@ import type {
   HostKeyInfo,
   Profile,
   ProfileInput,
+  LocalSshRequest,
   MonitorSnapshot,
   OpenSshTarget,
   ProxyHop,
@@ -66,6 +67,7 @@ export interface Backend {
   setActiveSessionDefaults(id: string): Promise<SessionDefaultsState>;
 
   probeHost(host: string, port: number, proxyJump?: ProxyHop[]): Promise<HostKeyInfo>;
+  takeLocalSshRequests(): Promise<LocalSshRequest[]>;
   getSshConfigInfo(): Promise<SshConfigInfo>;
   resolveSshTarget(host: string, username?: string, port?: number): Promise<OpenSshTarget>;
   connectSession(req: ConnectRequest): Promise<ConnectResponse>;

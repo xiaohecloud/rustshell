@@ -1,4 +1,4 @@
-use crate::models::{AppError, LocalShell};
+use crate::models::{AppError, LocalShell, LocalSshRequest};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -155,6 +155,9 @@ pub fn resolve_shell(registry: &[LocalShell], id: Option<&str>) -> Result<LocalS
 }
 
 pub struct LocalSession {
+    /// Session id allocated before spawning so the generated ssh shim can tag
+    /// requests with the owning tab.
+    pub session_id: String,
     pub master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
     pub writer: Arc<Mutex<Box<dyn Write + Send>>>,
     pub killer: Box<dyn ChildKiller + Send + Sync>,
@@ -192,11 +195,159 @@ fn home_dir() -> Option<PathBuf> {
     }
 }
 
+#[cfg(windows)]
+const SSH_SHIM_PS1: &str = r#"$ErrorActionPreference = 'Stop'
+$rawArgs = @($args)
+function Test-SimpleSshArgs {
+    param([string[]]$items)
+    if ($null -eq $items -or $items.Count -lt 1) { return $false }
+    $target = $null
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $token = [string]$items[$i]
+        if ([string]::IsNullOrWhiteSpace($token)) { return $false }
+        if ($token -match '\s') { return $false }
+        if ($token -eq '-p' -or $token -eq '-l') {
+            if ($i + 1 -ge $items.Count) { return $false }
+            $value = [string]$items[$i + 1]
+            $i++
+            if ([string]::IsNullOrWhiteSpace($value) -or $value -match '\s') { return $false }
+            if ($token -eq '-p') {
+                if ($value -notmatch '^\d{1,5}$') { return $false }
+                $port = [int]$value
+                if ($port -lt 1 -or $port -gt 65535) { return $false }
+            }
+            continue
+        }
+        if ($token -match '^-p\d{1,5}$') {
+            $port = [int]$token.Substring(2)
+            if ($port -lt 1 -or $port -gt 65535) { return $false }
+            continue
+        }
+        if ($token -match '^-l.+') {
+            continue
+        }
+        if ($token.StartsWith('-')) { return $false }
+        if ($null -ne $target) { return $false }
+        $target = $token
+    }
+    return ($null -ne $target)
+}
+if (Test-SimpleSshArgs $rawArgs) {
+    $line = 'ssh ' + ($rawArgs -join ' ')
+    $requestDir = $env:RUSTSHELL_SSH_REQUESTS
+    $sessionId = $env:RUSTSHELL_SESSION_ID
+    if (-not [string]::IsNullOrWhiteSpace($requestDir) -and -not [string]::IsNullOrWhiteSpace($sessionId)) {
+        try {
+            New-Item -ItemType Directory -Force -Path $requestDir | Out-Null
+            $fileName = $sessionId + '~' + [Guid]::NewGuid().ToString('N') + '.txt'
+            $requestPath = Join-Path $requestDir $fileName
+            [IO.File]::WriteAllText($requestPath, $line, (New-Object Text.UTF8Encoding($false)))
+            exit 0
+        } catch {
+            # Fall through to the system ssh client if the app handshake fails.
+        }
+    }
+}
+$sshExe = Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe'
+if (-not (Test-Path -LiteralPath $sshExe)) {
+    $candidate = Get-Command ssh.exe -CommandType Application -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike ($PSScriptRoot + '*') } | Select-Object -First 1
+    if ($candidate) { $sshExe = $candidate.Source }
+}
+if (-not (Test-Path -LiteralPath $sshExe)) {
+    [Console]::Error.WriteLine('ssh: system ssh.exe not found')
+    exit 1
+}
+& $sshExe @rawArgs
+exit $LASTEXITCODE
+"#;
+
+#[cfg(windows)]
+const SSH_SHIM_CMD: &str = r#"@echo off
+setlocal
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS%" set "PS=powershell.exe"
+"%PS%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0ssh-shim.ps1" %*
+exit /b %ERRORLEVEL%
+"#;
+
+#[cfg(windows)]
+fn shell_uses_ssh_shim(program: &str) -> bool {
+    let base = std::path::Path::new(program)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(base.as_str(), "powershell.exe" | "pwsh.exe" | "cmd.exe")
+}
+
+/// Writes the local "ssh" shim used by PowerShell / CMD sessions. Only the ssh
+/// command resolves through this wrapper; every other command runs in the real
+/// shell as usual. Supported simple ssh invocations are reported to the RustShell
+/// UI through a private terminal escape marker, while everything else is handed
+/// to the system ssh.exe by the wrapper itself.
+#[cfg(windows)]
+fn ensure_ssh_shim() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(home_dir)?;
+    let dir = base.join("com.rustshell.desktop").join("ssh-shim");
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::write(dir.join("ssh-shim.ps1"), SSH_SHIM_PS1).ok()?;
+    let cmd_content = SSH_SHIM_CMD.replace("\r\n", "\n").replace('\n', "\r\n");
+    std::fs::write(dir.join("ssh.cmd"), cmd_content).ok()?;
+    Some(dir)
+}
+
+/// Directory where the PowerShell/CMD shim drops "ssh" requests for the app.
+pub fn ssh_requests_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(home_dir)?;
+    Some(base.join("com.rustshell.desktop").join("ssh-requests"))
+}
+
+fn take_requests_from_dir(dir: &std::path::Path) -> Vec<LocalSshRequest> {
+    let mut requests = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return requests;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("txt") {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some((session_id, _)) = name.split_once('~') else {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        };
+        let command = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        let command = command.trim().to_string();
+        if !session_id.is_empty() && !command.is_empty() {
+            requests.push(LocalSshRequest {
+                session_id: session_id.to_string(),
+                command,
+            });
+        }
+    }
+    requests
+}
+
+/// Drains pending local-shell ssh requests. Files are deleted as they are read.
+pub fn take_local_ssh_requests() -> Vec<LocalSshRequest> {
+    match ssh_requests_dir() {
+        Some(dir) => take_requests_from_dir(&dir),
+        None => Vec::new(),
+    }
+}
+
 pub fn spawn_local_shell(
     shell: &LocalShell,
     cols: u16,
     rows: u16,
 ) -> Result<LocalSession, AppError> {
+    let session_id = format!("local-{}", uuid::Uuid::new_v4().simple());
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
@@ -214,6 +365,23 @@ pub fn spawn_local_shell(
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("TERM_PROGRAM", "RustShell");
+    #[cfg(windows)]
+    if shell_uses_ssh_shim(&shell.program) {
+        if let Some(shim_dir) = ensure_ssh_shim() {
+            let mut paths = vec![shim_dir];
+            if let Some(existing) = std::env::var_os("PATH") {
+                paths.extend(std::env::split_paths(&existing));
+            }
+            if let Ok(joined) = std::env::join_paths(paths) {
+                cmd.env("PATH", joined);
+            }
+            cmd.env("RUSTSHELL_SESSION_ID", &session_id);
+            if let Some(requests_dir) = ssh_requests_dir() {
+                let _ = std::fs::create_dir_all(&requests_dir);
+                cmd.env("RUSTSHELL_SSH_REQUESTS", requests_dir);
+            }
+        }
+    }
     if let Some(home) = home_dir().filter(|p| p.is_dir()) {
         cmd.cwd(home);
     }
@@ -260,10 +428,51 @@ pub fn spawn_local_shell(
     });
 
     Ok(LocalSession {
+        session_id,
         master: Arc::new(Mutex::new(pair.master)),
         writer: Arc::new(Mutex::new(writer)),
         killer,
         data_rx,
         exit_rx,
     })
+}
+
+#[cfg(all(test, windows))]
+mod ssh_shim_tests {
+    use super::*;
+
+    #[test]
+    fn detects_shells_using_ssh_shim() {
+        assert!(shell_uses_ssh_shim(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"));
+        assert!(shell_uses_ssh_shim(r"C:\Program Files\PowerShell\7\pwsh.exe"));
+        assert!(shell_uses_ssh_shim(r"C:\Windows\System32\cmd.exe"));
+        assert!(!shell_uses_ssh_shim(r"C:\Program Files\Git\bin\bash.exe"));
+        assert!(!shell_uses_ssh_shim(r"C:\tools\custom-shell.exe"));
+    }
+
+    #[test]
+    fn ssh_shim_scripts_request_and_fallback() {
+        assert!(SSH_SHIM_PS1.contains("RUSTSHELL_SSH_REQUESTS"));
+        assert!(SSH_SHIM_PS1.contains("RUSTSHELL_SESSION_ID"));
+        assert!(SSH_SHIM_PS1.contains("WriteAllText"));
+        assert!(SSH_SHIM_PS1.contains("System32\\OpenSSH\\ssh.exe"));
+        assert!(SSH_SHIM_PS1.contains("Test-SimpleSshArgs"));
+        assert!(SSH_SHIM_CMD.contains("ssh-shim.ps1"));
+        assert!(SSH_SHIM_CMD.contains("powershell.exe"));
+    }
+
+    #[test]
+    fn drains_ssh_requests_and_ignores_bad_files() {
+        let dir = std::env::temp_dir().join(format!("rustshell-ssh-req-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).expect("create test dir");
+        std::fs::write(dir.join("local-abc~deadbeef.txt"), "ssh root@example.test").expect("write request");
+        std::fs::write(dir.join("badfile.txt"), "ssh ignored").expect("write bad request");
+        std::fs::write(dir.join("local-abc~empty.txt"), "  ").expect("write empty request");
+        let requests = take_requests_from_dir(&dir);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].session_id, "local-abc");
+        assert_eq!(requests[0].command, "ssh root@example.test");
+        assert!(std::fs::read_dir(&dir).expect("read dir").next().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

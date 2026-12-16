@@ -356,9 +356,9 @@ impl SessionManager {
     ) -> Result<ConnectResponse, AppError> {
         // Validate/adjust the pty size on the master before handing it over.
         local.resize(cols, rows)?;
-        let session_id = format!("local-{}", Uuid::new_v4().simple());
         let (gate_tx, gate_rx) = watch::channel(false);
         let LocalSession {
+            session_id,
             master,
             writer,
             killer,

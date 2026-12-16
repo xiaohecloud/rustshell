@@ -10,6 +10,7 @@ import type {
   HostKeyInfo,
   Profile,
   ProfileInput,
+  LocalSshRequest,
   MonitorSnapshot,
   OpenSshTarget,
   ProxyHop,
@@ -69,6 +70,9 @@ export const tauriBackend: Backend = {
   },
   probeHost(host: string, port: number, proxyJump?: ProxyHop[]) {
     return call<HostKeyInfo>("probe_host", { host, port, proxyJump: proxyJump ?? [] });
+  },
+  takeLocalSshRequests() {
+    return call<LocalSshRequest[]>("take_local_ssh_requests");
   },
   getSshConfigInfo() {
     return call<SshConfigInfo>("get_ssh_config_info");

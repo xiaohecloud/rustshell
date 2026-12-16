@@ -6,6 +6,7 @@ import type {
   Profile,
   ProfileInput,
   MonitorProcess,
+  LocalSshRequest,
   MonitorSnapshot,
   OpenSshTarget,
   ProxyHop,
@@ -1141,6 +1142,10 @@ export const mockBackend: Backend = {
       network: { rxBytes: Math.round(mockMonitorRx), txBytes: Math.round(mockMonitorTx) },
       processes,
     } satisfies MonitorSnapshot;
+  },
+
+  async takeLocalSshRequests(): Promise<LocalSshRequest[]> {
+    return [];
   },
 
   async getSshConfigInfo(): Promise<SshConfigInfo> {
