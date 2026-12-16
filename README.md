@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.1.2-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.1.3-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -329,7 +329,7 @@ pnpm build
   - SSH 退出回落本地终端与本地 ssh 接管（真实桌面 + 真实本地 Shell）：打开真实发布版，经 OpenSSH 配置连接内网主机后输入 `exit`，原 SSH 标签自动变为 Windows PowerShell（显示 PS 提示符、状态栏“本地终端”，无“会话已结束”遮罩，并提示已切换本地终端）；在本地 PowerShell 输入 `echo fallback-real-ok` 正常输出；输入 `ssh <匹配规则的内网地址>` 回车后被 RustShell 接管，原本地标签被替换为远程 SSH 会话（标签数保持 1、状态栏显示 SSH 已连接、终端出现远程提示符），行为与快速连接一致；测试后恢复 profiles、known_hosts 与默认配置备份。
   - 服务器状态监控：浏览器预览验证“文件 / 状态”标签切换、CPU/内存/磁盘/网络速率与趋势线、进程排行及 CPU/内存排序切换，2.6 秒自动刷新正常；Rust 进程内 SSH 服务器通过 exec 通道返回监控样例，验证 `monitor::fetch_snapshot` 端到端采集与解析；发布版桌面进程中调用 `monitor_snapshot`（无效会话 ID）返回 `SESSION_NOT_FOUND`，确认命令注册与前后端桥接正常。
   - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。
-  - 本地 ssh 命令接管修复（真实桌面 + 真实本地 Shell）：定位到新开本地标签时 xterm 焦点事件 ESC[I / ESC[O 被计入输入缓冲导致命令不匹配；修复为忽略焦点/CSI 控制序列并兼容粘贴后，在新开 Windows PowerShell 标签中键入 `ssh <匹配规则的内网地址>` 会被 RustShell 接管并替换为 SSH 会话（而非启动系统 ssh），SFTP 与状态面板随新 SSH 标签恢复可用；`echo` 等普通本机命令仍正常执行。
+  - 本地 ssh 命令接管修复（真实桌面 + 真实本地 Shell）：定位到新开本地标签时 xterm 焦点事件 ESC[I / ESC[O 被计入输入缓冲导致命令不匹配；修复为忽略焦点/CSI 控制序列并兼容粘贴后，在新开 Windows PowerShell 标签中键入 `ssh <匹配规则的内网地址>` 会被 RustShell 接管并替换为 SSH 会话（而非启动系统 ssh），SFTP 与状态面板随新 SSH 标签恢复可用；`echo` 等普通本机命令仍正常执行。另验证无 OpenSSH 规则的主机（`ssh root@sh.bt.xiaohecloud.cn`）会进入默认配置尝试并弹出手动认证窗口；接管时立即向本地 Shell 发送 Ctrl+C 清空未执行命令行，取消手动认证后再按 Enter 只会得到新提示符，不会误执行遗留命令启动系统 ssh。
   - OpenSSH 配置（浏览器预览）：设置页“OpenSSH 配置”展示演示配置路径 `C:\Users\demo\.ssh\config`、Host 别名列表（带“连接”按钮）与 Match 规则；快速连接 `10.20.30.1` 时自动按匹配规则以 `ops` 用户和演示私钥建立会话（标签 `ops@10.20.30.1`，未套用默认配置的 root 凭据）；在设置页点击 `centos` 的“连接”后弹出目标主机密钥确认，信任后连接成功为 `root@192.168.60.128`。
   - 同步输入单独加入当前会话（浏览器预览）：打开 2 个 SSH 标签并启用同步后，在活动标签点击“关闭当前会话同步”，横幅仍保持“同步输入已开启”，显示已选 1 个会话、“加入当前会话”按钮与暂停广播提示；点击“加入当前会话”后横幅恢复“组内 2 个会话……”与同步标记，按钮切换回“关闭当前会话同步”。
   - SSH 退出回落本地终端与本地 ssh 接管（浏览器预览）：在同步组内两个 SSH 标签输入 `exit`，会话退出后各自在原标签位置变为本地 Windows PowerShell（显示 PS 提示符，无“会话已结束”遮罩），同步横幅继续开启并提示已选 0 个会话；在本地 PowerShell 输入 `echo fallback-ok` 正常输出；输入 `ssh 10.20.30.1`（命中演示 OpenSSH 匹配规则）回车后被 RustShell 接管并弹出目标主机密钥确认，信任后原本地标签被替换为 `ops@10.20.30.1` SSH 会话（标签数不变、状态栏显示 SSH 已连接），其他本地标签保留。

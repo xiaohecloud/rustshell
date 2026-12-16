@@ -1542,6 +1542,10 @@ export function App({ backend }: { backend: Backend }) {
           localInputBuffersRef.current.delete(source.key);
           const sshTarget = existing.trim() ? parseLocalSshCommand(existing) : null;
           if (sshTarget) {
+            // The command text was already sent to the local shell (echoed). Clear the
+            // unexecuted line with Ctrl+C so cancelling the RustShell connection flow
+            // and pressing Enter again cannot accidentally launch system ssh on it.
+            void backend.sendInput(sessionId, "\x03").catch(() => undefined);
             handleQuickTarget(sshTarget, source.key);
             return;
           }
@@ -1554,6 +1558,11 @@ export function App({ backend }: { backend: Backend }) {
           const rest = cleanedData.slice(newlineIndex).replace(/^[\r\n]+/, "");
           const sshTarget = firstLine ? parseLocalSshCommand(firstLine) : null;
           if (sshTarget && rest.trim() === "") {
+            // If a typed prefix was already echoed in the shell, clear that line too.
+            // (When the whole pasted chunk contains the command, nothing was sent yet.)
+            if (existing.trim()) {
+              void backend.sendInput(sessionId, "\x03").catch(() => undefined);
+            }
             handleQuickTarget(sshTarget, source.key);
             return;
           }
