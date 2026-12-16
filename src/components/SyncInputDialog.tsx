@@ -23,7 +23,7 @@ export function SyncInputDialog({ tabs, activeKey, enabled, selectedKeys, onAppl
   const selectedSet = new Set(selection);
   const selectedConnected = connectedTabs.filter((tab) => selectedSet.has(tab.key));
   const selectedCount = selectedConnected.length;
-  const canEnable = selectedCount >= 2;
+  const canEnable = selectedCount >= 2 || (enabled && selectedCount >= 1);
   const activeConnected = Boolean(activeKey && connectedKeySet.has(activeKey));
   const activeSelected = Boolean(activeKey && selectedSet.has(activeKey));
 
