@@ -4,6 +4,12 @@
 
 Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React 负责界面；终端由 xterm.js 6 驱动；外壳使用 Tauri v2，产物是一个原生桌面可执行文件。
 
+## 下载与运行
+
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.1.0-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
+- 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
+
 ![欢迎界面](docs/screenshots/welcome.png)
 
 > 欢迎界面截图来自真实的桌面可执行文件；SSH / SFTP、主机密钥与设置截图来自浏览器预览（模拟数据）。桌面版连接真实的 SSH 服务器、本地 Shell 与远程 SFTP。
