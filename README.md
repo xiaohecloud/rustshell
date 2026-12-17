@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.2.0-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.2.1-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -30,7 +30,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
   - 下载文件、递归下载文件夹。
   - 新建文件夹、重命名、递归删除（带确认）。
   - **SFTP 兼容模式**：服务器未启用 SFTP 子系统（sshd_config 未配置 `Subsystem sftp`）时，会自动尝试开启 SSH exec 通道执行 OpenSSH `sftp-server`（常见路径与 PATH，包括 Windows OpenSSH），使用同一套 SFTP 协议继续提供全部文件操作；面板标题会显示“兼容模式”。若服务器连 `sftp-server` 也不存在，则给出启用子系统或安装 `openssh-sftp-server` 的明确提示。
-  - **服务器状态监控**：同一右侧面板提供“状态”标签页，每 2.6 秒通过 SSH exec 读取 Linux `/proc` 与 `df`/`ps`，展示主机名/运行时间/负载、CPU 使用率与核心型号、内存及 Swap、各挂载点磁盘占用、网络上下行实时速率与累计流量趋势图，以及可按 CPU / 内存切换排序的进程占用排行。
+  - **服务器状态监控**：同一右侧面板提供“状态”标签页，每 2.6 秒通过 SSH exec 读取 Linux `/proc` 与 `df`/`ps`，展示主机名/运行时间/负载、CPU 使用率与核心型号、内存及 Swap、所有挂载点磁盘占用（超过 4 个时在固定高度列表内用鼠标滚轮查看）、网络上下行实时速率与累计流量趋势图，以及可按 CPU / 内存切换排序的进程占用排行。
 - **终端搜索**：`Ctrl+Shift+F` 打开搜索浮层，显示匹配数量（当前缓冲区至多扫描 20,000 行）；`Enter` / `Shift+Enter` 跳转。
 - **复制粘贴**：`Ctrl+Shift+C/V`、选中即复制（可选）、右键菜单（复制 / 粘贴 / 全选 / 清空 / 查找）。
 - **快捷命令栏**：保存常用命令，点击即可发送到当前活动终端；按顺序自动绑定 `Ctrl+F1`、`Ctrl+F2` … `Ctrl+F12` 快捷键（命令条上显示快捷键标签）；支持删除。
@@ -234,7 +234,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
   - 顶部显示主机名、运行时间、1/5/15 分钟负载，每 2.6 秒自动刷新，右上角可手动刷新。
   - CPU 卡片：使用率、核心数与 CPU 型号；内存卡片：已用 / 总量、占比、Swap；超过 65% 变黄、超过 85% 变红。
   - 网络卡片：下载 / 上传实时速率、累计流量、最近 30 次采样的双线趋势图与当前峰值。
-  - 磁盘占用：各挂载点（优先 `/` 与 `/dev/*` 分区）的占用率、已用 / 总量 / 可用空间。
+  - 磁盘占用：显示全部可识别的 `/` 与 `/dev/*` 挂载点（最多 64 个）；不超过 4 个时直接展开，超过 4 个时列表固定高度、用鼠标滚轮向下滚动查看其余挂载点，标题显示“N 个挂载点 · 滚轮查看全部”。每个挂载点显示占用率、占用条、已用 / 总量 / 可用空间。
   - 进程占用排行：按 CPU 或内存排序展示前 6 个进程（排名、名称、PID、CPU%、内存%、RSS 与占比条）。
   - 采集依赖 SSH exec 与远端 Linux 的 `/proc`、`df`、`ps`；非 Linux 或禁止 exec 的主机会显示无法读取状态及原因。
 
@@ -284,7 +284,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 ## 测试与验证
 
 ```bash
-# Rust：18 个测试，覆盖加密存储、凭据持久化、默认配置多认证方式增删改/排序/凭据保留/启用开关/当前配置/v2 与 v1 旧格式迁移/按用户名与私钥路径匹配、OpenSSH 配置 Host/Match/ProxyJump 解析、监控脚本 base64 传输、本地 Shell ssh 中间层脚本与请求目录处理、known_hosts 状态转换、
+# Rust：19 个测试，覆盖加密存储、凭据持久化、默认配置多认证方式增删改/排序/凭据保留/启用开关/当前配置/v2 与 v1 旧格式迁移/按用户名与私钥路径匹配、OpenSSH 配置 Host/Match/ProxyJump 解析、监控脚本 base64 传输与多于 6 个挂载点解析、本地 Shell ssh 中间层脚本与请求目录处理、known_hosts 状态转换、
 # 本机 ConPTY / cmd.exe 交互与退出、内嵌 SSH/SFTP 服务器上的
 # 主机密钥拒绝、密码错误、公钥认证、SFTP 子系统文件操作、SFTP exec 兼容模式回退、shell 交互、上传/下载/重命名/递归删除、远程监控 /proc 解析与 SSH exec 采集
 cargo test --manifest-path src-tauri/Cargo.toml --lib
@@ -298,7 +298,7 @@ pnpm build
 
 本次交付前已实际验证：
 
-- `cargo test --lib`：18 passed。
+- `cargo test --lib`：19 passed。
 - `pnpm test`：19 passed。
 - `pnpm build`：TypeScript 无错误，Vite 构建成功。
 - 浏览器预览端到端操作（模拟后端）：
@@ -311,7 +311,7 @@ pnpm build
   - 快捷命令快捷键：预览的快捷命令栏显示 `Ctrl+F1`–`Ctrl+F4` 快捷键标签；打开本地终端后聚焦 xterm 按 `Ctrl+F1`、`Ctrl+F2`，分别把第 1、2 条演示快捷命令 `df -h`、`free -h` 发送到当前会话（终端出现对应命令回显与 PowerShell 的“命令不存在”提示，属模拟终端正常结果），验证了 F1–F12 在终端自定义按键处理中正确放行给全局快捷键。
   - 默认配置失败后手动认证：新建默认配置“失败测试”（2 种密码方式均为 `wrong`，端口 2200）并设为当前；快速连接 `manual.example.com` 并信任主机密钥后，两种认证方式均失败并弹出“手动认证”窗口（提示 2 种方式失败及最后错误，用户名预填 root）；输入 `bob / wrong` 时错误显示在窗口内且窗口保持打开；改为 `bob / demo` 后连接成功为 `bob@manual.example.com:2200`，已保存会话数保持 6、未新增会话。
   - 手动认证支持公钥：在“手动认证”窗口中切换到“公钥”，私钥文件与私钥口令占位/浏览按钮正常显示；填入测试私钥路径与口令后点击“连接”，成功建立 `root@manual.example.com:2200` 会话，证明手动认证不再只支持密码。
-  - 服务器状态监控：连接 SSH 预览会话后打开右侧“文件”面板并切换到“状态”，展示主机名 `prod-web-01`、运行时间、负载、CPU 使用率与 8 核型号、内存/Swap 占用、网络下载/上传实时速率与累计流量（首轮采样后显示实时速率与趋势线）、`/` 与 `/data` 磁盘占用条，以及进程占用排行；点击“内存”切换排序后进程按内存占比重排，自动刷新时间与数据每 2.6 秒更新。
+  - 服务器状态监控：连接 SSH 预览会话后打开右侧“文件”面板并切换到“状态”，展示主机名 `prod-web-01`、运行时间、负载、CPU 使用率与 8 核型号、内存/Swap 占用、网络下载/上传实时速率与累计流量（首轮采样后显示实时速率与趋势线）、7 个挂载点（`/`、`/boot`、`/data`、`/disk/vol1..3`、`/var/log`）的磁盘占用列表（固定高度并提示“7 个挂载点 · 滚轮查看全部”，可用滚轮查看全部），以及进程占用排行；点击“内存”切换排序后进程按内存占比重排，自动刷新时间与数据每 2.6 秒更新。
 - 真实 Rust 后端：通过进程内 russh 服务器测试真实 SSH 握手、密码与公钥认证、shell 通道读写、SFTP 子系统全部文件操作，并模拟服务器禁用 SFTP 子系统（subsystem 请求失败、exec 通道可启动 sftp-server）验证自动回退到 `SftpMode::Exec` 后可正常列目录；通过同一进程内 SSH 服务器的 exec 通道返回监控样例，验证 `monitor::fetch_snapshot` 端到端采集、解析出主机名/CPU/内存/磁盘/网络/进程；通过 ConPTY 测试真实 `cmd.exe` 输出与退出；默认会话属性由 store 单元测试覆盖：多套配置与多认证方式增删改、顺序保存、按方式保留/清除凭据、首套自动设为当前、删除当前自动顺延、启用开关关闭后凭据查询失效、按配置/方式 ID 查找凭据（密码按用户名、密钥按路径匹配）、加密落盘与重载、校验错误、v2 与 v1 旧格式自动迁移。
 - **真实桌面可执行文件**：`custom-protocol` 发布版（约 6.33 MB）在关闭 Vite 开发 / 预览服务器后独立启动，WebView2 调试目标为 `http://tauri.localhost/`（说明前端资源已内嵌）。通过 WebView2 调试协议驱动实际桌面进程完成：
   - 点击欢迎页“打开本地终端”，启动真实 Windows PowerShell（ConPTY）并显示提示符；
@@ -328,7 +328,7 @@ pnpm build
   - OpenSSH 配置与 ProxyJump（真实桌面 + 本机真实 `~/.ssh/config`）：通过发布版命令验证 `get_ssh_config_info` 能解析本机配置中的 Host 别名与 `Match originalhost` 规则；`resolve_ssh_target` 对匹配规则的内网地址返回配置中的用户名、`IdentityFile` 私钥与 `ProxyJump` 跳板机链，不匹配的地址返回 `matched=false`；在快速连接输入匹配的内网地址后实际经跳板机连接成功（状态栏显示该用户@内网地址已连接）；目标内网主机接受 `none` 认证，已参照 OpenSSH 增加 `none` 优先尝试；测试后恢复默认配置、profiles 与 known_hosts 备份，哈希保持不变。
   - SSH 退出回落本地终端与本地 ssh 接管（真实桌面 + 真实本地 Shell）：打开真实发布版，经 OpenSSH 配置连接内网主机后输入 `exit`，原 SSH 标签自动变为 Windows PowerShell（显示 PS 提示符、状态栏“本地终端”，无“会话已结束”遮罩，并提示已切换本地终端）；在本地 PowerShell 输入 `echo fallback-real-ok` 正常输出；输入 `ssh <匹配规则的内网地址>` 回车后被 RustShell 接管，原本地标签被替换为远程 SSH 会话（标签数保持 1、状态栏显示 SSH 已连接、终端出现远程提示符），行为与快速连接一致；测试后恢复 profiles、known_hosts 与默认配置备份。
   - 服务器状态监控：浏览器预览验证“文件 / 状态”标签切换、CPU/内存/磁盘/网络速率与趋势线、进程排行及 CPU/内存排序切换，2.6 秒自动刷新正常；Rust 进程内 SSH 服务器通过 exec 通道返回监控样例，验证 `monitor::fetch_snapshot` 端到端采集与解析；发布版桌面进程中调用 `monitor_snapshot`（无效会话 ID）返回 `SESSION_NOT_FOUND`，确认命令注册与前后端桥接正常。
-  - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。
+  - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。 另在 v0.2.1 验证磁盘列表：真实主机显示 8 个挂载点（此前被截断为 6 个），标题提示“8 个挂载点 · 滚轮查看全部”，列表固定高度 250px（内容高度 490px），在列表上滚轮向下滚动后 scrollTop 从 0 变为 120；浏览器预览用 7 个演示挂载点验证同样效果。
   - 本地 ssh 命令接管修复（真实桌面 + 真实本地 Shell）：定位到新开本地标签时 xterm 焦点事件 ESC[I / ESC[O 被计入输入缓冲导致命令不匹配；修复为忽略焦点/CSI 控制序列并兼容粘贴后，在新开 Windows PowerShell 标签中键入 `ssh <匹配规则的内网地址>` 会被 RustShell 接管并替换为 SSH 会话（而非启动系统 ssh），SFTP 与状态面板随新 SSH 标签恢复可用；`echo` 等普通本机命令仍正常执行。另验证无 OpenSSH 规则的主机（`ssh root@sh.bt.xiaohecloud.cn`）会进入默认配置尝试并弹出手动认证窗口；接管时立即向本地 Shell 发送 Ctrl+C 清空未执行命令行，取消手动认证后再按 Enter 只会得到新提示符，不会误执行遗留命令启动系统 ssh。
   - 本地 Shell ssh 中间层（真实桌面）：PowerShell 与 CMD 会话均注入 `ssh.cmd`/`ssh-shim.ps1`；输入 `ssh root@sh.bt.xiaohecloud.cn` 时命令被中间层接管并转入 RustShell 连接流程（本机测试时目标返回 Disconnected 错误，不再启动系统 ssh，本地提示符干净）；`echo shim-works` / `echo cmd-ok` 等其它命令正常放行；`ssh -V` 命中回退分支并输出系统 `OpenSSH_for_Windows_9.5p2` 版本；输入 `ssh 11.86.66.1` 被接管并替换为 `hly@11.86.66.1` SSH 会话。
   - OpenSSH 配置（浏览器预览）：设置页“OpenSSH 配置”展示演示配置路径 `C:\Users\demo\.ssh\config`、Host 别名列表（带“连接”按钮）与 Match 规则；快速连接 `10.20.30.1` 时自动按匹配规则以 `ops` 用户和演示私钥建立会话（标签 `ops@10.20.30.1`，未套用默认配置的 root 凭据）；在设置页点击 `centos` 的“连接”后弹出目标主机密钥确认，信任后连接成功为 `root@192.168.60.128`。

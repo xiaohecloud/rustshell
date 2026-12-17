@@ -298,28 +298,32 @@ export function ServerMonitor({ backend, tab }: ServerMonitorProps) {
       <section className="monitor-section">
         <div className="monitor-section-head">
           <div className="monitor-section-title"><HardDrive size={14} /> 磁盘占用</div>
-          <span className="monitor-section-hint">{snapshot.disks.length} 个挂载点</span>
+          <span className="monitor-section-hint">
+            {snapshot.disks.length} 个挂载点{snapshot.disks.length > 4 ? " · 滚轮查看全部" : ""}
+          </span>
         </div>
         {snapshot.disks.length === 0 ? (
           <div className="monitor-empty">未获取到磁盘信息</div>
         ) : (
-          snapshot.disks.map((disk) => {
-            const usedPercent = clampPercent(disk.usedPercent);
-            return (
-              <div className="monitor-disk" key={disk.mount + disk.filesystem}>
-                <div className="monitor-disk-line">
-                  <span className="monitor-disk-mount" title={disk.filesystem + " → " + disk.mount}>{disk.mount}</span>
-                  <span className="monitor-disk-percent">{usedPercent.toFixed(1)}%</span>
+          <div className="monitor-disk-list">
+            {snapshot.disks.map((disk) => {
+              const usedPercent = clampPercent(disk.usedPercent);
+              return (
+                <div className="monitor-disk" key={disk.mount + disk.filesystem}>
+                  <div className="monitor-disk-line">
+                    <span className="monitor-disk-mount" title={disk.filesystem + " → " + disk.mount}>{disk.mount}</span>
+                    <span className="monitor-disk-percent">{usedPercent.toFixed(1)}%</span>
+                  </div>
+                  <div className="monitor-bar">
+                    <span data-level={percentLevel(usedPercent)} style={{ width: usedPercent + "%" }} />
+                  </div>
+                  <div className="monitor-disk-sub">
+                    {formatBytes(disk.usedBytes)} / {formatBytes(disk.totalBytes)} · 可用 {formatBytes(disk.availableBytes)}
+                  </div>
                 </div>
-                <div className="monitor-bar">
-                  <span data-level={percentLevel(usedPercent)} style={{ width: usedPercent + "%" }} />
-                </div>
-                <div className="monitor-disk-sub">
-                  {formatBytes(disk.usedBytes)} / {formatBytes(disk.totalBytes)} · 可用 {formatBytes(disk.availableBytes)}
-                </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </section>
 

@@ -252,7 +252,8 @@ fn parse_disks(lines: &[String]) -> Vec<MonitorDisk> {
             .cmp(&(b.mount != "/"))
             .then_with(|| a.mount.cmp(&b.mount))
     });
-    disks.truncate(6);
+    // Allow many real mounts; the UI renders them in a fixed-height scrollable list.
+    disks.truncate(64);
     disks
 }
 
@@ -446,6 +447,31 @@ tmpfs             8123456        0   8123456       0% /run
         assert_eq!(base64_encode(b"a"), "YQ==");
         assert_eq!(base64_encode(b"ab"), "YWI=");
         assert!(!base64_encode(SNAPSHOT_SCRIPT.as_bytes()).contains('\n'));
+    }
+
+    #[test]
+    fn keeps_more_than_six_interesting_disks() {
+        let lines: Vec<String> = "@@DF
+Filesystem     1024-blocks    Used Available Capacity Mounted on
+/dev/vda1       104857600 52428800  52428800      50% /
+/dev/vda2          985600   182000    737000      20% /boot
+/dev/vdb1       209715200 104857600 104857600      50% /data
+/dev/vdc1       209715200 104857600 104857600      50% /disk/a
+/dev/vdd1       209715200 104857600 104857600      50% /disk/b
+/dev/vde1       209715200 104857600 104857600      50% /disk/c
+/dev/vdf1       209715200 104857600 104857600      50% /disk/d
+tmpfs             8123456        0   8123456       0% /run
+/dev/vdg1       209715200 104857600 104857600      50% /var/log
+@@END"
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let disks = parse_disks(&lines);
+        assert_eq!(disks.len(), 8);
+        assert_eq!(disks[0].mount, "/");
+        assert!(disks.iter().any(|disk| disk.mount == "/disk/d"));
+        assert!(disks.iter().any(|disk| disk.mount == "/var/log"));
+        assert!(!disks.iter().any(|disk| disk.mount == "/run"));
     }
 
     #[test]

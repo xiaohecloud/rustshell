@@ -1137,7 +1137,12 @@ export const mockBackend: Backend = {
       },
       disks: [
         { mount: "/", filesystem: "/dev/vda1", totalBytes: 240 * gib, usedBytes: (138 + Math.sin(tick / 12) * 0.6) * gib, availableBytes: 102 * gib, usedPercent: round1((138.2 / 240) * 100) },
+        { mount: "/boot", filesystem: "/dev/vda2", totalBytes: 1 * gib, usedBytes: 204 * 1024 * 1024, availableBytes: 820 * 1024 * 1024, usedPercent: 20 },
         { mount: "/data", filesystem: "/dev/vdb1", totalBytes: 1024 * gib, usedBytes: 412 * gib, availableBytes: 612 * gib, usedPercent: round1((412 / 1024) * 100) },
+        { mount: "/disk/vol1", filesystem: "/dev/vdc1", totalBytes: 2048 * gib, usedBytes: 1434 * gib, availableBytes: 614 * gib, usedPercent: 70 },
+        { mount: "/disk/vol2", filesystem: "/dev/vdd1", totalBytes: 2048 * gib, usedBytes: 1741 * gib, availableBytes: 307 * gib, usedPercent: 85 },
+        { mount: "/disk/vol3", filesystem: "/dev/vde1", totalBytes: 1024 * gib, usedBytes: 461 * gib, availableBytes: 563 * gib, usedPercent: 45 },
+        { mount: "/var/log", filesystem: "/dev/vdf1", totalBytes: 50 * gib, usedBytes: 12 * gib, availableBytes: 38 * gib, usedPercent: 24 },
       ],
       network: { rxBytes: Math.round(mockMonitorRx), txBytes: Math.round(mockMonitorTx) },
       processes,

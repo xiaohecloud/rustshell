@@ -826,6 +826,29 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
+.monitor-disk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.monitor-disk-list::-webkit-scrollbar {
+  width: 5px;
+}
+.monitor-disk-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.monitor-disk-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+.monitor-disk-list::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
 .monitor-disk {
   display: flex;
   flex-direction: column;
