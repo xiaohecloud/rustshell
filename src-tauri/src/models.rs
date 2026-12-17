@@ -337,6 +337,25 @@ pub struct SftpTransferResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SftpTextFile {
+    pub path: String,
+    pub content: String,
+    pub size: u64,
+    pub modified: Option<i64>,
+    /// "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be"
+    pub encoding: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SftpWriteResult {
+    pub path: String,
+    pub bytes: u64,
+    pub modified: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MonitorCpu {
     pub usage_percent: f32,
     pub cores: u32,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowUp,
@@ -24,13 +24,15 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { SessionTab, SftpEntry, SftpListing, SftpTransferResult } from "../types";
+import type { SessionTab, SftpEntry, SftpListing, SftpTextFile, SftpTransferResult } from "../types";
 import type { Backend } from "../lib/backend";
 import { asBackendError } from "../lib/backend";
 import { extensionOf, fileName, formatBytes, formatDate, joinRemote, parentRemote } from "../lib/utils";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PromptDialog } from "./PromptDialog";
 import { ServerMonitor } from "./ServerMonitor";
+
+const CodeEditorDialog = lazy(() => import("./CodeEditorDialog").then((module) => ({ default: module.CodeEditorDialog })));
 
 interface SftpPanelProps {
   backend: Backend;
@@ -63,6 +65,14 @@ interface PromptState {
 const ARCHIVE_EXT = new Set(["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "jar", "war"]);
 const CODE_EXT = new Set(["js", "mjs", "cjs", "ts", "tsx", "jsx", "json", "html", "htm", "css", "scss", "py", "rs", "go", "java", "kt", "c", "cpp", "h", "sh", "bash", "zsh", "ps1", "bat", "cmd", "yml", "yaml", "xml", "conf", "cfg", "ini", "toml", "sql", "md", "txt", "log", "env", "lock"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif"]);
+// Double-clicking these downloads instead of opening the text editor.
+const BINARY_EXT = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif",
+  "pdf", "zip", "rar", "7z", "gz", "tgz", "bz2", "xz", "tar", "jar", "war", "class",
+  "exe", "dll", "so", "dylib", "bin", "o", "a", "lib", "iso", "img",
+  "mp3", "mp4", "mkv", "avi", "mov", "wav", "ogg", "flac",
+  "woff", "woff2", "ttf", "otf", "eot", "db", "sqlite", "sqlite3",
+]);
 
 function entryVisual(entry: SftpEntry) {
   if (entry.isDir) return { Icon: Folder, cls: "is-dir" };
@@ -94,6 +104,7 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
   const [view, setView] = useState<"files" | "monitor">("files");
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
+  const [editorFile, setEditorFile] = useState<SftpTextFile | null>(null);
 
   const requestSeq = useRef(0);
   const listingRef = useRef<SftpListing | null>(null);
@@ -184,12 +195,24 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
     void loadPath(listingRef.current.path, { silentError: true });
   };
 
+  const openEditor = async (entry: SftpEntry) => {
+    if (busy || !sessionId || entry.isDir) return;
+    if (BINARY_EXT.has(extensionOf(entry.name))) {
+      void downloadEntry(entry);
+      return;
+    }
+    await runBusy("正在打开 " + entry.name + "…", async () => {
+      const file = await backend.sftpReadText(sessionId, entry.path);
+      setEditorFile(file);
+    });
+  };
+
   const openEntry = (entry: SftpEntry) => {
     if (busy) return;
     if (entry.isDir) {
       void loadPath(entry.path);
     } else {
-      void downloadEntry(entry);
+      void openEditor(entry);
     }
   };
 
@@ -526,7 +549,7 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
                           role="option"
                           aria-selected={isSelected}
                           tabIndex={0}
-                          title={entry.name + "\n" + entry.permissions + " · " + (entry.isDir ? "文件夹" : formatBytes(entry.size)) + " · " + formatDate(entry.modified)}
+                          title={entry.name + "\n" + entry.permissions + " · " + (entry.isDir ? "文件夹" : formatBytes(entry.size)) + " · " + formatDate(entry.modified) + (entry.isDir ? "" : "\n双击打开 / 编辑文本")}
                           onClick={() => setSelectedPath(entry.path)}
                           onDoubleClick={(event) => {
                             if ((event.target as HTMLElement).closest("button")) return;
@@ -571,7 +594,7 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
             ) : (
               <span>{stats.dirs} 个文件夹 · {stats.files} 个文件</span>
             )}
-            <span className="sftp-foot-hint">双击打开 / 下载</span>
+            <span className="sftp-foot-hint">双击打开/编辑文本 · 下载请用按钮</span>
           </footer>
         </>
       )}
@@ -603,6 +626,23 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
           onSubmit={prompt.onSubmit}
           onCancel={() => setPrompt(null)}
         />
+      )}
+
+      {editorFile && sessionId && (
+        <Suspense fallback={null}>
+          <CodeEditorDialog
+            key={editorFile.path}
+            backend={backend}
+            sessionId={sessionId}
+            file={editorFile}
+            onClose={() => setEditorFile(null)}
+            onSaved={() => {
+              const current = listingRef.current;
+              if (current) void loadPath(current.path, { silentError: true });
+            }}
+            onNotify={onNotify}
+          />
+        </Suspense>
       )}
     </aside>
   );

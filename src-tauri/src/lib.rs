@@ -413,6 +413,30 @@ async fn sftp_download(
 }
 
 #[tauri::command]
+async fn sftp_read_text(
+    session_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<SftpTextFile, AppError> {
+    let sessions = Arc::clone(&state.sessions);
+    let remote = sessions.ssh_sftp(&session_id).await?;
+    sftp::read_text_file(&remote.session, &path, sftp::MAX_EDITABLE_FILE_BYTES).await
+}
+
+#[tauri::command]
+async fn sftp_write_text(
+    session_id: String,
+    path: String,
+    content: String,
+    encoding: String,
+    state: State<'_, AppState>,
+) -> Result<SftpWriteResult, AppError> {
+    let sessions = Arc::clone(&state.sessions);
+    let remote = sessions.ssh_sftp(&session_id).await?;
+    sftp::write_text_file(&remote.session, &path, &content, &encoding).await
+}
+
+#[tauri::command]
 async fn monitor_snapshot(
     session_id: String,
     state: State<'_, AppState>,
@@ -476,6 +500,8 @@ pub fn run() {
             sftp_delete,
             sftp_upload,
             sftp_download,
+            sftp_read_text,
+            sftp_write_text,
             monitor_snapshot
         ])
         .run(tauri::generate_context!())

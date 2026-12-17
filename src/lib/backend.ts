@@ -12,6 +12,8 @@ import type {
   SessionDefaultsProfileInput,
   SessionDefaultsState,
   SftpListing,
+  SftpTextFile,
+  SftpWriteResult,
   SshConfigInfo,
   SftpTransferResult,
   TerminalDataEvent,
@@ -84,6 +86,8 @@ export interface Backend {
   sftpDelete(sessionId: string, path: string): Promise<void>;
   sftpUpload(sessionId: string, localPaths: string[], remoteDir: string): Promise<SftpTransferResult[]>;
   sftpDownload(sessionId: string, remotePath: string, localPath: string): Promise<number>;
+  sftpReadText(sessionId: string, path: string): Promise<SftpTextFile>;
+  sftpWriteText(sessionId: string, path: string, content: string, encoding: string): Promise<SftpWriteResult>;
   monitorSnapshot(sessionId: string): Promise<MonitorSnapshot>;
 
   pickPrivateKey(): Promise<string | null>;

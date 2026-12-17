@@ -17,7 +17,9 @@ import type {
   SftpEntry,
   SshConfigInfo,
   SftpListing,
+  SftpTextFile,
   SftpTransferResult,
+  SftpWriteResult,
   TerminalDataEvent,
   TerminalExitEvent,
 } from "../types";
@@ -1075,6 +1077,29 @@ export const mockBackend: Backend = {
     }
     parent.mtime = Math.floor(Date.now() / 1000);
     return results;
+  },
+
+  async sftpReadText(sessionId: string, path: string): Promise<SftpTextFile> {
+    await sleep(120);
+    const session = sftpSession(sessionId);
+    if (!fsRoots.has(sessionId)) buildFsRoots(session);
+    const node = getNode(sessionId, path);
+    if (!node) throw new BackendError("SFTP_ERROR", "SFTP 操作失败：文件不存在");
+    if (node.type !== "file") throw new BackendError("SFTP_ERROR", "SFTP 操作失败：不能以文本方式打开文件夹");
+    if (node.size > 2 * 1024 * 1024) throw new BackendError("SFTP_TOO_LARGE", "文件过大（演示超限），请下载后编辑");
+    return { path, content: node.text ?? "", size: node.size, modified: node.mtime, encoding: "utf-8" };
+  },
+
+  async sftpWriteText(sessionId: string, path: string, content: string, _encoding: string): Promise<SftpWriteResult> {
+    await sleep(160);
+    const session = sftpSession(sessionId);
+    if (!fsRoots.has(sessionId)) buildFsRoots(session);
+    const node = getNode(sessionId, path);
+    if (!node || node.type !== "file") throw new BackendError("SFTP_ERROR", "SFTP 操作失败：文件不存在");
+    node.text = content;
+    node.size = content.length;
+    node.mtime = Math.floor(Date.now() / 1000);
+    return { path, bytes: content.length, modified: node.mtime };
   },
 
   async sftpDownload(sessionId: string, remotePath: string, _localPath: string) {

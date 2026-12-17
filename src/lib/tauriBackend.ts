@@ -17,6 +17,8 @@ import type {
   SessionDefaultsProfileInput,
   SessionDefaultsState,
   SftpListing,
+  SftpTextFile,
+  SftpWriteResult,
   SshConfigInfo,
   SftpTransferResult,
   TerminalDataEvent,
@@ -118,6 +120,12 @@ export const tauriBackend: Backend = {
   },
   sftpDownload(sessionId: string, remotePath: string, localPath: string) {
     return call<number>("sftp_download", { sessionId, remotePath, localPath });
+  },
+  sftpReadText(sessionId: string, path: string) {
+    return call<SftpTextFile>("sftp_read_text", { sessionId, path });
+  },
+  sftpWriteText(sessionId: string, path: string, content: string, encoding: string) {
+    return call<SftpWriteResult>("sftp_write_text", { sessionId, path, content, encoding });
   },
   monitorSnapshot(sessionId: string) {
     return call<MonitorSnapshot>("monitor_snapshot", { sessionId });

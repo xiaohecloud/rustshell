@@ -240,6 +240,20 @@ export interface SftpTransferResult {
   error?: string | null;
 }
 
+export interface SftpTextFile {
+  path: string;
+  content: string;
+  size: number;
+  modified?: number | null;
+  encoding: string;
+}
+
+export interface SftpWriteResult {
+  path: string;
+  bytes: number;
+  modified?: number | null;
+}
+
 export interface MonitorCpu {
   usagePercent: number;
   cores: number;
