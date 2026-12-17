@@ -378,6 +378,17 @@ async fn sftp_rename(
 }
 
 #[tauri::command]
+async fn sftp_create_file(
+    session_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    let sessions = Arc::clone(&state.sessions);
+    let remote = sessions.ssh_sftp(&session_id).await?;
+    sftp::create_file(&remote.session, &path).await
+}
+
+#[tauri::command]
 async fn sftp_delete(
     session_id: String,
     path: String,
@@ -496,6 +507,7 @@ pub fn run() {
             close_session,
             sftp_list,
             sftp_mkdir,
+            sftp_create_file,
             sftp_rename,
             sftp_delete,
             sftp_upload,

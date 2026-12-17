@@ -310,6 +310,36 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
     });
   };
 
+  const startNewFile = () => {
+    if (!listing || busy) return;
+    const parent = listing.path;
+    promptSeq.current += 1;
+    setPrompt({
+      id: promptSeq.current,
+      title: "新建文件",
+      label: "文件名称",
+      hint: "将在 " + parent + " 下创建一个空文本文件，创建后可双击编辑",
+      initialValue: "",
+      placeholder: "例如 config.yaml",
+      confirmLabel: "创建",
+      icon: <File size={18} />,
+      validate: validateName,
+      onSubmit: async (value) => {
+        if (!sessionId) return;
+        const target = joinRemote(parent, value);
+        try {
+          await backend.sftpCreateFile(sessionId, target);
+          setPrompt(null);
+          onNotify("success", "已创建文件 " + value + "（双击可编辑）");
+          await loadPath(parent, { silentError: true });
+          setSelectedPath(target);
+        } catch (err) {
+          throw new Error(asBackendError(err).message);
+        }
+      },
+    });
+  };
+
   const startRename = (entry: SftpEntry) => {
     if (busy) return;
     const parent = parentRemote(entry.path);
@@ -490,8 +520,11 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
             <button className="sftp-tool" onClick={() => void uploadFolder()} disabled={busy || !listing} title="上传整个文件夹到当前目录">
               <FolderInput size={14} /> 上传文件夹
             </button>
+            <button className="sftp-tool" onClick={startNewFile} disabled={busy || !listing} title="在当前目录新建空文本文件">
+              <File size={14} /> 新建文件
+            </button>
             <button className="sftp-tool" onClick={startNewFolder} disabled={busy || !listing} title="在当前目录新建文件夹">
-              <FolderPlus size={14} /> 新建
+              <FolderPlus size={14} /> 新建文件夹
             </button>
           </div>
 

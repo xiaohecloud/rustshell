@@ -109,6 +109,9 @@ export const tauriBackend: Backend = {
   sftpMkdir(sessionId: string, path: string) {
     return call<void>("sftp_mkdir", { sessionId, path });
   },
+  sftpCreateFile(sessionId: string, path: string) {
+    return call<void>("sftp_create_file", { sessionId, path });
+  },
   sftpRename(sessionId: string, oldPath: string, newPath: string) {
     return call<void>("sftp_rename", { sessionId, oldPath, newPath });
   },

@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.3.1-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.3.2-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -28,7 +28,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
   - 浏览目录、路径跳转、上一级、回到主目录。
   - 上传多个文件、递归上传文件夹。
   - 下载文件、递归下载文件夹。
-  - 新建文件夹、重命名、递归删除（带确认）。
+  - 新建空文本文件、新建文件夹、重命名、递归删除（带确认）。
   - **内置远程文本编辑器**：双击文本文件（或选中后按 Enter）在 CodeMirror 6 编辑器中打开，支持 30+ 种语言高亮、UTF-8 / UTF-8 BOM / UTF-16 LE / UTF-16 BE，保留原始换行符（LF / CRLF / CR）与文件权限，Ctrl+S 立即保存回远程；二进制文件、超过 2 MB 或非 UTF-8/UTF-16 编码的文件会给出提示，仍可通过行内下载按钮下载。编辑器内常用快捷键：Ctrl+S 保存、Ctrl+F 查找、Ctrl+H 替换、Ctrl+G 跳转行、Ctrl+Z/Ctrl+Y 撤销重做、Ctrl+D 复制当前行、Ctrl+/ 切换注释、Alt+↑/↓ 或 Ctrl+Shift+↑/↓ 移动行、Ctrl+Shift+K 删除行。
   - **SFTP 兼容模式**：服务器未启用 SFTP 子系统（sshd_config 未配置 `Subsystem sftp`）时，会自动尝试开启 SSH exec 通道执行 OpenSSH `sftp-server`（常见路径与 PATH，包括 Windows OpenSSH），使用同一套 SFTP 协议继续提供全部文件操作；面板标题会显示“兼容模式”。若服务器连 `sftp-server` 也不存在，则给出启用子系统或安装 `openssh-sftp-server` 的明确提示。
   - **服务器状态监控**：同一右侧面板提供“状态”标签页，每 2.6 秒通过 SSH exec 读取 Linux `/proc` 与 `df`/`ps`，展示主机名/运行时间/负载、CPU 使用率与核心型号、内存及 Swap、所有挂载点磁盘占用（超过 4 个时在固定高度列表内用鼠标滚轮查看）、网络上下行实时速率与累计流量趋势图，以及可按 CPU / 内存切换排序的进程占用排行。
@@ -230,6 +230,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 - 路径栏可直接输入路径后回车；`↑` 返回上一级，`⌂` 回到主目录。
 - 双击文件夹进入，双击文本文件直接打开内置编辑器；行内下载按钮可下载任意文件（双击已知二进制类型文件也走下载），行内按钮还可重命名、删除。
 - “上传文件”可多选；“上传文件夹”会递归创建远程目录并上传其中文件（跳过本地符号链接）。
+- “新建文件”输入名称即可在当前目录创建一个空文本文件，创建后自动选中，双击可立即编辑；同名文件或文件夹已存在时会提示错误且不会覆盖。旁边的“新建文件夹”用于创建目录。
 - 删除文件夹会递归删除其中所有内容，操作前有确认对话框。
 - **双击编辑远程文本文件**：编辑器以居中的大窗口打开，顶部工具栏可切换语言模式、换行符（LF / CRLF / CR）、自动换行、跳转行，并显示文件编码；底部状态栏显示光标行列、总行数、保存状态与文件大小。修改后按 Ctrl+S 会立即写回远程服务器并刷新文件列表，标题旁的圆点与状态栏提示未保存状态；关闭有未保存修改的文件时会确认“放弃未保存的修改？”。文件内容按原编码与原换行符保存（UTF-8 BOM 与 CRLF 实测保持不变），权限保持不变。编辑器读取上限 2 MB，二进制或非 UTF-8/UTF-16 文件会提示并可用行内下载按钮下载。
 - **SFTP 子系统未启用时**：RustShell 会自动切换到 SSH exec 兼容模式，尝试用 `sh -c` 在常见路径（`/usr/lib/openssh/sftp-server`、`/usr/libexec/openssh/sftp-server`、`/usr/lib/ssh/sftp-server`、`/usr/lib/sftp-server`、`/usr/local/libexec/...` 等）或 `sftp-server` / Windows `sftp-server.exe` 中找到并启动 OpenSSH SFTP 服务器；成功后面板标题显示“兼容模式”，浏览、上传、下载、重命名、删除等操作保持完整。若找不到 `sftp-server`，请让服务器管理员在 `sshd_config` 中启用 `Subsystem sftp` 或安装 `openssh-sftp-server`，面板会给出对应错误提示。
@@ -338,7 +339,7 @@ pnpm build
   - OpenSSH 配置与 ProxyJump（真实桌面 + 本机真实 `~/.ssh/config`）：通过发布版命令验证 `get_ssh_config_info` 能解析本机配置中的 Host 别名与 `Match originalhost` 规则；`resolve_ssh_target` 对匹配规则的内网地址返回配置中的用户名、`IdentityFile` 私钥与 `ProxyJump` 跳板机链，不匹配的地址返回 `matched=false`；在快速连接输入匹配的内网地址后实际经跳板机连接成功（状态栏显示该用户@内网地址已连接）；目标内网主机接受 `none` 认证，已参照 OpenSSH 增加 `none` 优先尝试；测试后恢复默认配置、profiles 与 known_hosts 备份，哈希保持不变。
   - SSH 退出回落本地终端与本地 ssh 接管（真实桌面 + 真实本地 Shell）：打开真实发布版，经 OpenSSH 配置连接内网主机后输入 `exit`，原 SSH 标签自动变为 Windows PowerShell（显示 PS 提示符、状态栏“本地终端”，无“会话已结束”遮罩，并提示已切换本地终端）；在本地 PowerShell 输入 `echo fallback-real-ok` 正常输出；输入 `ssh <匹配规则的内网地址>` 回车后被 RustShell 接管，原本地标签被替换为远程 SSH 会话（标签数保持 1、状态栏显示 SSH 已连接、终端出现远程提示符），行为与快速连接一致；测试后恢复 profiles、known_hosts 与默认配置备份。
   - 服务器状态监控：浏览器预览验证“文件 / 状态”标签切换、CPU/内存/磁盘/网络速率与趋势线、进程排行及 CPU/内存排序切换，2.6 秒自动刷新正常；Rust 进程内 SSH 服务器通过 exec 通道返回监控样例，验证 `monitor::fetch_snapshot` 端到端采集与解析；发布版桌面进程中调用 `monitor_snapshot`（无效会话 ID）返回 `SESSION_NOT_FOUND`，确认命令注册与前后端桥接正常。
-  - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。 另在 v0.2.1 验证磁盘列表：真实主机显示 8 个挂载点（此前被截断为 6 个），标题提示“8 个挂载点 · 滚轮查看全部”，列表固定高度 250px（内容高度 490px），在列表上滚轮向下滚动后 scrollTop 从 0 变为 120；浏览器预览用 7 个演示挂载点验证同样效果。 另在 v0.2.2 验证进程排行：监控脚本不再把 `ps` 截断为前 100 个 PID，而是采集全部进程后排序；真实主机 CPU 排行显示 `pop_machine 129.0%`、`m-telegraf 4.8%` 等，切换内存排行显示 `pop_machine 5.3%（6.71 GB）`、`node_vmagent 0.15%`、`vmagent 0.12%`、`python 0.04%` 等（内存百分比按 RSS / 总内存重算并保留两位小数），不再全部显示 0.0%。 另在 v0.3.0 验证远程文本编辑器（真实桌面调试版 + 真实 SFTP 主机）：在 SFTP 面板双击临时 Python 文件打开 CodeMirror 编辑器，自动识别为 Python 并高亮（26 个高亮 span）；Ctrl+F/Ctrl+H 打开搜索替换面板，Ctrl+G 跳转行、Ctrl+D 复制行、Ctrl+/ 切换注释、Ctrl+Z/Ctrl+Y 撤销重做均生效；未保存时关闭弹出“放弃未保存的修改？”并可选择继续编辑；Ctrl+S 保存后远端文件从 171 B 变为 202 B 且末尾新增 print('editor-save-ok')，刷新列表并提示“已保存”。另创建 CRLF 与 UTF-8 BOM 临时文件验证：编辑器识别 CRLF / UTF-8 BOM，修改并保存后远端仍为 0D 0A 换行和 EF BB BF BOM，原文件权限 640 保持不变；二进制/无效编码由后端 SFTP 文本编解码测试覆盖。测试后已删除远端临时文件并恢复本机应用数据。 发布版 v0.3.0 也在真实主机打开临时 Python 文件并 Ctrl+S 保存成功（远端 113 B，状态栏文件大小同步为 114 B），随后清理远端临时文件。 另在 v0.3.1 验证两个修复（真实桌面发布版）：在本地 PowerShell 标签分别按 Ctrl+Shift+V 与 Ctrl+V，捕获的 keydown 事件均 `defaultPrevented=true`（阻止浏览器原生 paste 事件，避免与手动 term.paste 叠加导致粘贴两遍），每次按键只触发一次剪贴板读取/粘贴提示；按 Ctrl+F1 只插入快捷命令文本（末尾自动补一个空格）且不执行，继续输入 `--total` 后追加参数仍未执行，按 Enter 后才执行并返回提示符。
+  - 服务器状态监控（真实桌面 + OpenSSH ProxyJump）：修复监控脚本经 base64 传输后，在真实桌面经 OpenSSH ProxyJump 连接内网主机并打开“状态”标签，成功显示主机名、运行时间、负载、CPU、内存、网络速率与趋势、磁盘挂载点及进程排行。 另在 v0.2.1 验证磁盘列表：真实主机显示 8 个挂载点（此前被截断为 6 个），标题提示“8 个挂载点 · 滚轮查看全部”，列表固定高度 250px（内容高度 490px），在列表上滚轮向下滚动后 scrollTop 从 0 变为 120；浏览器预览用 7 个演示挂载点验证同样效果。 另在 v0.2.2 验证进程排行：监控脚本不再把 `ps` 截断为前 100 个 PID，而是采集全部进程后排序；真实主机 CPU 排行显示 `pop_machine 129.0%`、`m-telegraf 4.8%` 等，切换内存排行显示 `pop_machine 5.3%（6.71 GB）`、`node_vmagent 0.15%`、`vmagent 0.12%`、`python 0.04%` 等（内存百分比按 RSS / 总内存重算并保留两位小数），不再全部显示 0.0%。 另在 v0.3.0 验证远程文本编辑器（真实桌面调试版 + 真实 SFTP 主机）：在 SFTP 面板双击临时 Python 文件打开 CodeMirror 编辑器，自动识别为 Python 并高亮（26 个高亮 span）；Ctrl+F/Ctrl+H 打开搜索替换面板，Ctrl+G 跳转行、Ctrl+D 复制行、Ctrl+/ 切换注释、Ctrl+Z/Ctrl+Y 撤销重做均生效；未保存时关闭弹出“放弃未保存的修改？”并可选择继续编辑；Ctrl+S 保存后远端文件从 171 B 变为 202 B 且末尾新增 print('editor-save-ok')，刷新列表并提示“已保存”。另创建 CRLF 与 UTF-8 BOM 临时文件验证：编辑器识别 CRLF / UTF-8 BOM，修改并保存后远端仍为 0D 0A 换行和 EF BB BF BOM，原文件权限 640 保持不变；二进制/无效编码由后端 SFTP 文本编解码测试覆盖。测试后已删除远端临时文件并恢复本机应用数据。 发布版 v0.3.0 也在真实主机打开临时 Python 文件并 Ctrl+S 保存成功（远端 113 B，状态栏文件大小同步为 114 B），随后清理远端临时文件。 另在 v0.3.1 验证两个修复（真实桌面发布版）：在本地 PowerShell 标签分别按 Ctrl+Shift+V 与 Ctrl+V，捕获的 keydown 事件均 `defaultPrevented=true`（阻止浏览器原生 paste 事件，避免与手动 term.paste 叠加导致粘贴两遍），每次按键只触发一次剪贴板读取/粘贴提示；按 Ctrl+F1 只插入快捷命令文本（末尾自动补一个空格）且不执行，继续输入 `--total` 后追加参数仍未执行，按 Enter 后才执行并返回提示符。 另在 v0.3.2 验证新建文件（浏览器预览 + 真实桌面发布版）：文件面板新增“新建文件”与“新建文件夹”按钮；浏览器预览创建 `created-in-preview.txt` 成功并自动选中，重名提示“同名文件或文件夹已存在”，空文件可打开编辑器；真实桌面经 SFTP 在 `/root` 创建 0 字节、权限 644 的临时文件成功，重名创建被拒绝且不覆盖，双击可打开空编辑器；验证后已删除远端临时文件并恢复本机应用数据。
   - 本地 ssh 命令接管修复（真实桌面 + 真实本地 Shell）：定位到新开本地标签时 xterm 焦点事件 ESC[I / ESC[O 被计入输入缓冲导致命令不匹配；修复为忽略焦点/CSI 控制序列并兼容粘贴后，在新开 Windows PowerShell 标签中键入 `ssh <匹配规则的内网地址>` 会被 RustShell 接管并替换为 SSH 会话（而非启动系统 ssh），SFTP 与状态面板随新 SSH 标签恢复可用；`echo` 等普通本机命令仍正常执行。另验证无 OpenSSH 规则的主机（`ssh root@sh.bt.xiaohecloud.cn`）会进入默认配置尝试并弹出手动认证窗口；接管时立即向本地 Shell 发送 Ctrl+C 清空未执行命令行，取消手动认证后再按 Enter 只会得到新提示符，不会误执行遗留命令启动系统 ssh。
   - 本地 Shell ssh 中间层（真实桌面）：PowerShell 与 CMD 会话均注入 `ssh.cmd`/`ssh-shim.ps1`；输入 `ssh root@sh.bt.xiaohecloud.cn` 时命令被中间层接管并转入 RustShell 连接流程（本机测试时目标返回 Disconnected 错误，不再启动系统 ssh，本地提示符干净）；`echo shim-works` / `echo cmd-ok` 等其它命令正常放行；`ssh -V` 命中回退分支并输出系统 `OpenSSH_for_Windows_9.5p2` 版本；输入 `ssh 11.86.66.1` 被接管并替换为 `hly@11.86.66.1` SSH 会话。
   - OpenSSH 配置（浏览器预览）：设置页“OpenSSH 配置”展示演示配置路径 `C:\Users\demo\.ssh\config`、Host 别名列表（带“连接”按钮）与 Match 规则；快速连接 `10.20.30.1` 时自动按匹配规则以 `ops` 用户和演示私钥建立会话（标签 `ops@10.20.30.1`，未套用默认配置的 root 凭据）；在设置页点击 `centos` 的“连接”后弹出目标主机密钥确认，信任后连接成功为 `root@192.168.60.128`。
@@ -370,7 +371,7 @@ pnpm build
    ├─ Cargo.toml / tauri.conf.json / capabilities/default.json
    ├─ icons/                    # 应用图标（png / ico）
    └─ src/
-      ├─ main.rs / lib.rs       # 入口、AppState、27 个 Tauri 命令
+      ├─ main.rs / lib.rs       # 入口、AppState、28 个 Tauri 命令
       ├─ models.rs              # 前后端共享数据结构与错误类型
       ├─ store.rs               # 会话配置、默认会话属性、凭据加密、known_hosts
       ├─ monitor.rs             # SSH exec 采集远程 Linux CPU/内存/磁盘/网络/进程并解析
@@ -378,13 +379,13 @@ pnpm build
       ├─ ssh.rs                 # 主机密钥探测、认证、SSH 直接连接与 ProxyJump 隧道连接
       ├─ sessions.rs            # 会话管理与终端输出任务
       ├─ local.rs               # 本地 Shell / PTY、PowerShell/CMD ssh 中间层脚本与请求目录
-      ├─ sftp.rs                # SFTP 文件操作、远程文本文件读写与编码处理
+      ├─ sftp.rs                # SFTP 文件操作、新建文件、远程文本读写与编码处理
       └─ ssh_tests.rs           # 进程内 SSH/SFTP 测试服务器与集成测试
 ```
 
 ### Tauri 命令清单
 
-`get_app_info`、`list_profiles`、`save_profile`、`delete_profile`、`get_session_defaults`、`save_session_defaults_profile`、`delete_session_defaults_profile`、`set_session_defaults_enabled`、`set_active_session_defaults`、`probe_host`、`take_local_ssh_requests`、`get_ssh_config_info`、`resolve_ssh_target`、`connect_session`、`start_session`、`send_input`、`resize_session`、`close_session`、`sftp_list`、`sftp_mkdir`、`sftp_rename`、`sftp_delete`、`sftp_upload`、`sftp_download`、`sftp_read_text`、`sftp_write_text`、`monitor_snapshot`。
+`get_app_info`、`list_profiles`、`save_profile`、`delete_profile`、`get_session_defaults`、`save_session_defaults_profile`、`delete_session_defaults_profile`、`set_session_defaults_enabled`、`set_active_session_defaults`、`probe_host`、`take_local_ssh_requests`、`get_ssh_config_info`、`resolve_ssh_target`、`connect_session`、`start_session`、`send_input`、`resize_session`、`close_session`、`sftp_list`、`sftp_mkdir`、`sftp_rename`、`sftp_delete`、`sftp_upload`、`sftp_download`、`sftp_read_text`、`sftp_write_text`、`sftp_create_file`、`monitor_snapshot`。
 
 终端输出事件：`terminal-data`（`{ sessionId, data(base64) }`）；退出事件：`terminal-exit`（`{ sessionId, reason, exitCode }`）。
 

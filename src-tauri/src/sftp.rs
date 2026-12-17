@@ -67,6 +67,21 @@ pub async fn list_dir(sftp: &SftpSession, path: &str) -> Result<SftpListing, App
     })
 }
 
+pub async fn create_file(sftp: &SftpSession, path: &str) -> Result<(), AppError> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(AppError::new("VALIDATION", "文件路径不能为空"));
+    }
+    if sftp.metadata(path.to_string()).await.is_ok() {
+        return Err(AppError::new("SFTP_EXISTS", "同名文件或文件夹已存在"));
+    }
+    let file = sftp.create(path.to_string()).await.map_err(sftp_err)?;
+    file.close()
+        .await
+        .map_err(|e| AppError::new("SFTP_ERROR", format!("关闭远程文件失败：{e}")))?;
+    Ok(())
+}
+
 pub async fn make_dir(sftp: &SftpSession, path: &str) -> Result<(), AppError> {
     let path = path.trim();
     if path.is_empty() {

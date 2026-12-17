@@ -82,6 +82,7 @@ export interface Backend {
 
   sftpList(sessionId: string, path: string): Promise<SftpListing>;
   sftpMkdir(sessionId: string, path: string): Promise<void>;
+  sftpCreateFile(sessionId: string, path: string): Promise<void>;
   sftpRename(sessionId: string, oldPath: string, newPath: string): Promise<void>;
   sftpDelete(sessionId: string, path: string): Promise<void>;
   sftpUpload(sessionId: string, localPaths: string[], remoteDir: string): Promise<SftpTransferResult[]>;

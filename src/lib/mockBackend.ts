@@ -1024,6 +1024,17 @@ export const mockBackend: Backend = {
     parent.mtime = Math.floor(Date.now() / 1000);
   },
 
+  async sftpCreateFile(sessionId: string, path: string) {
+    await sleep(80);
+    sftpSession(sessionId);
+    const resolved = normalizePath("/", path);
+    if (getNode(sessionId, resolved)) throw new BackendError("SFTP_ERROR", "SFTP 操作失败：同名文件或文件夹已存在");
+    const parent = getParent(sessionId, resolved);
+    if (!parent) throw new BackendError("SFTP_ERROR", "SFTP 操作失败：父目录不存在");
+    parent.children[fileName(resolved)] = fileNode(0, "");
+    parent.mtime = Math.floor(Date.now() / 1000);
+  },
+
   async sftpRename(sessionId: string, oldPath: string, newPath: string) {
     await sleep(80);
     sftpSession(sessionId);
