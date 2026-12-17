@@ -22,6 +22,13 @@ function formatRate(value: number | null): string {
   return formatBytes(value) + "/s";
 }
 
+function formatMemoryPercent(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0%";
+  if (value >= 1) return value.toFixed(1) + "%";
+  if (value >= 0.01) return value.toFixed(2) + "%";
+  return "<0.01%";
+}
+
 function formatUptime(seconds?: number | null): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
   const total = Math.max(0, Math.floor(seconds));
@@ -347,10 +354,12 @@ export function ServerMonitor({ backend, tab }: ServerMonitorProps) {
                   <div className="monitor-proc-main">
                     <div className="monitor-proc-line">
                       <span className="monitor-proc-name" title={process.name}>{process.name}</span>
-                      <span className="monitor-proc-value">{metric.toFixed(1)}%</span>
+                      <span className="monitor-proc-value">
+                        {sortBy === "mem" ? formatMemoryPercent(metric) : metric.toFixed(1) + "%"}
+                      </span>
                     </div>
                     <div className="monitor-proc-sub">
-                      PID {process.pid} · CPU {process.cpuPercent.toFixed(1)}% · 内存 {process.memPercent.toFixed(1)}% · {formatBytes(process.rssBytes)}
+                      PID {process.pid} · CPU {process.cpuPercent.toFixed(1)}% · 内存 {formatMemoryPercent(process.memPercent)} · {formatBytes(process.rssBytes)}
                     </div>
                     <div className="monitor-bar monitor-bar-thin">
                       <span data-level={sortBy === "mem" ? percentLevel(process.memPercent * 2) : percentLevel(process.cpuPercent * 2)} style={{ width: clampPercent((metric / maxMetric) * 100) + "%" }} />

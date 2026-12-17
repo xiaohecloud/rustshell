@@ -31,7 +31,7 @@ cat /proc/net/dev 2>/dev/null || true
 echo "@@DF"
 df -Pk 2>/dev/null || true
 echo "@@PS"
-ps -eo pid=,pcpu=,pmem=,rss=,comm= 2>/dev/null | head -n 100 || true
+ps -eo pid=,pcpu=,pmem=,rss=,comm= 2>/dev/null || true
 echo "@@END"
 "#;
 
@@ -376,6 +376,17 @@ pub fn parse_snapshot(output: &str) -> Result<MonitorSnapshot, AppError> {
         swap_used_bytes: 0,
         used_percent: 0.0,
     });
+    let mut processes = parse_processes(section_lines(&sections, "PS"));
+    if memory.total_bytes > 0 {
+        // ps reports pmem with one decimal, which turns many real processes on a
+        // large-memory host into 0.0%. Recompute from RSS so rankings stay meaningful.
+        for process in &mut processes {
+            process.mem_percent =
+                ((process.rss_bytes as f64 / memory.total_bytes as f64) * 100.0 * 100.0).round()
+                    as f32
+                    / 100.0;
+        }
+    }
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -393,7 +404,7 @@ pub fn parse_snapshot(output: &str) -> Result<MonitorSnapshot, AppError> {
         memory,
         disks: parse_disks(section_lines(&sections, "DF")),
         network: parse_network(section_lines(&sections, "NET")),
-        processes: parse_processes(section_lines(&sections, "PS")),
+        processes,
     })
 }
 
@@ -498,6 +509,11 @@ tmpfs             8123456        0   8123456       0% /run
         assert_eq!(snapshot.processes[0].pid, 202);
         assert_eq!(snapshot.processes[0].cpu_percent, 40.0);
         assert_eq!(pids.iter().filter(|pid| **pid == 202).count(), 1);
+        // RSS-based memory percent (102400 kB / 16384000 kB = 0.625% -> 0.63%).
+        assert!((snapshot.processes[0].mem_percent - 0.63).abs() < 0.001);
+        // The monitor script must not truncate ps to the first 100 PIDs before sorting.
+        assert!(!SNAPSHOT_SCRIPT.contains("head -n 100"));
+        assert!(SNAPSHOT_SCRIPT.contains("ps -eo pid=,pcpu=,pmem=,rss=,comm="));
         let missing = parse_snapshot("@@HOST
 host
 @@END
