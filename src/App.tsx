@@ -346,7 +346,7 @@ function SnippetDialog({ onClose, onSave }: { onClose: () => void; onSave: (name
   return (
     <Modal
       title="添加快捷命令"
-      subtitle="保存常用命令，在终端下方一键发送到当前会话；按顺序自动绑定 Ctrl+F1、Ctrl+F2… 快捷键"
+      subtitle="保存常用命令，在终端下方一键插入到当前会话；按顺序自动绑定 Ctrl+F1、Ctrl+F2… 快捷键"
       icon={<Zap size={19} />}
       size="sm"
       onClose={onClose}
@@ -392,7 +392,7 @@ function SnippetDialog({ onClose, onSave }: { onClose: () => void; onSave: (name
               if (event.key === "Enter") submit();
             }}
           />
-          <div className="field-hint">点击命令时会自动在末尾追加回车并发送到当前活动终端。</div>
+          <div className="field-hint">点击命令或按快捷键时只把命令插入当前活动终端，不会自动回车；可继续补参数后自行按 Enter 执行（命令末尾缺少空白时会自动补一个空格）。</div>
         </div>
       </div>
     </Modal>
@@ -1657,10 +1657,14 @@ export function App({ backend }: { backend: Backend }) {
   const sendSnippet = (snippet: Snippet) => {
     const tab = tabsRef.current.find((t) => t.key === activeKeyRef.current);
     if (!tab || tab.status !== "connected") {
-      notify("info", "请先连接一个会话，再发送快捷命令");
+      notify("info", "请先连接一个会话，再插入快捷命令");
       return;
     }
-    void sendSessionInput(tab.sessionId, snippet.command + "\r")
+    // Insert the command without pressing Enter so arguments can be appended;
+    // add one trailing space when the stored command does not already end with
+    // whitespace to keep the cursor ready for parameters.
+    const insert = /\s$/.test(snippet.command) ? snippet.command : snippet.command + " ";
+    void sendSessionInput(tab.sessionId, insert)
       .then(() => {
         const el = document.querySelector<HTMLElement>(".terminal-pane.is-active .xterm-helper-textarea");
         el?.focus();

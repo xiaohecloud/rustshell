@@ -277,7 +277,13 @@ export function TerminalPane({
         void copySelection();
         return false;
       }
-      if (ctrl && event.shiftKey && key === "v") {
+      if (ctrl && !event.altKey && key === "v") {
+        // Handle both Ctrl+V and Ctrl+Shift+V ourselves and prevent the browser's
+        // default paste into xterm's textarea. Without preventDefault, the native
+        // paste event fires in addition to the manual clipboard read, sending the
+        // pasted text to the terminal twice.
+        event.preventDefault();
+        event.stopPropagation();
         void pasteClipboard();
         return false;
       }
