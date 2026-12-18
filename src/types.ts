@@ -348,6 +348,8 @@ export interface SessionTab {
   localBaseOrigin?: "local" | "fallback";
   /** SSH session ended; tab shows its local fallback prompt, title stays and status is red. */
   sshDisconnected?: boolean;
+  /** Last known remote directory of the previous SSH session (for Ctrl+Shift+R reconnect). */
+  lastSshCwd?: string;
   cols: number;
   rows: number;
 }

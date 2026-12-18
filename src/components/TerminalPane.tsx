@@ -292,6 +292,11 @@ export function TerminalPane({
         openSearch();
         return false;
       }
+      if (ctrl && event.shiftKey && key === "r") {
+        // Reconnect is handled by the app's global shortcut; never let the browser reload.
+        event.preventDefault();
+        return false;
+      }
       if (ctrl && key === "tab") return false;
       if (ctrl && !event.shiftKey && key === ",") return false;
       if (ctrl && event.shiftKey && (key === "t" || key === "w")) return false;

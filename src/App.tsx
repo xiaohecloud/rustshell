@@ -462,6 +462,7 @@ export function App({ backend }: { backend: Backend }) {
   const commandLineRef = useRef<Map<string, string>>(new Map());
   const handleQuickTargetRef = useRef<((target: QuickTarget, overlayTabKey?: string) => void) | null>(null);
   const pendingOverlayTabKeyRef = useRef<string | null>(null);
+  const reconnectShortcutRef = useRef<() => void>(() => undefined);
   const infoRef = useRef(info);
   const settingsRef = useRef(settings);
   const uiRef = useRef<UiState>({ sidebarOpen, sftpOpen, snippetsOpen });
@@ -607,7 +608,8 @@ export function App({ backend }: { backend: Backend }) {
                 sshDisconnected: fallback,
                 exitReason: undefined,
                 exitCode: null,
-                reconnectBase: undefined,
+                reconnectBase: t.reconnectBase,
+                lastSshCwd: sessionCwdRef.current.get(event.sessionId)?.cwd ?? t.lastSshCwd,
               };
             });
             tabsRef.current = next;
@@ -653,7 +655,8 @@ export function App({ backend }: { backend: Backend }) {
                 exitReason: undefined,
                 exitCode: null,
                 sshDisconnected: true,
-                reconnectBase: undefined,
+                reconnectBase: old.reconnectBase,
+                lastSshCwd: sessionCwdRef.current.get(event.sessionId)?.cwd ?? old.lastSshCwd,
                 cols,
                 rows,
               };
@@ -953,6 +956,7 @@ export function App({ backend }: { backend: Backend }) {
       localBaseSubtitle: old.localBaseSubtitle ?? (old.kind === "local" ? old.subtitle : undefined),
       localBaseOrigin: old.localBaseOrigin ?? (old.kind === "local" ? "local" : "fallback"),
       sshDisconnected: false,
+      lastSshCwd: undefined,
       exitReason: undefined,
       exitCode: null,
       cols,
@@ -1744,6 +1748,59 @@ export function App({ backend }: { backend: Backend }) {
     void executePlan({ base, ...makeSize("local"), initialCwd: cwd });
   };
 
+  const handleReconnectShortcut = () => {
+    const tab = tabsRef.current.find((t) => t.key === activeKeyRef.current);
+    if (!tab) return;
+    if (tab.status === "closed") {
+      if (tab.reconnectBase?.kind === "ssh") handleReconnect(tab);
+      else notify("info", "当前标签没有可重连的 SSH 会话");
+      return;
+    }
+    if (tab.kind === "ssh" && tab.status === "connected") {
+      notify("info", "当前 SSH 会话已连接；断线后可按 Ctrl+Shift+R 重连");
+      return;
+    }
+    const base = tab.reconnectBase;
+    if (!base || base.kind !== "ssh" || !base.host) {
+      notify("info", "当前本地终端没有可重连的 SSH 会话");
+      return;
+    }
+    if (connectingRef.current) {
+      notify("info", "已有连接正在进行，请稍候");
+      return;
+    }
+    const cwd = tab.lastSshCwd;
+    const initialCommand = cwd ? buildSshCdCommand(cwd) : base.initialCommand;
+    let plan: ConnectPlan | null = null;
+    if (base.profileId) {
+      const profile = profilesRef.current.find((p) => p.id === base.profileId);
+      if (profile) {
+        plan = planFromProfile(profile);
+        plan.base = { ...plan.base, initialCommand };
+        plan.initialCwd = cwd;
+      }
+    }
+    if (!plan && base.defaultConfigId) {
+      const config = defaultsRef.current.profiles.find((p) => p.id === base.defaultConfigId);
+      if (config && config.attempts.length > 0) {
+        plan = planFromDefaultConfig(config, base.host, base.port || config.port || 22, {
+          name: base.name,
+          initialCommand,
+          usernameOverride: base.loginUsernameOverride,
+        });
+        plan.initialCwd = cwd;
+      }
+    }
+    if (!plan) {
+      plan = planFromBase(base);
+      plan.base = { ...plan.base, initialCommand };
+      plan.initialCwd = cwd;
+    }
+    if (tab.kind === "local") plan.overlayTabKey = tab.key;
+    void executePlan(plan);
+  };
+  reconnectShortcutRef.current = handleReconnectShortcut;
+
   const cycleTab = useCallback((direction: number) => {
     const list = tabsRef.current;
     if (list.length === 0) return;
@@ -1757,10 +1814,16 @@ export function App({ backend }: { backend: Backend }) {
   // Global keyboard shortcuts.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (modalRef.current) return;
       const ctrl = event.ctrlKey || event.metaKey;
-      if (!ctrl) return;
       const key = event.key.toLowerCase();
+      if (ctrl && event.shiftKey && !event.altKey && key === "r") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!modalRef.current) reconnectShortcutRef.current();
+        return;
+      }
+      if (modalRef.current) return;
+      if (!ctrl) return;
       const fMatch = /^F([1-9]|1[0-2])$/i.exec(event.key);
       if (fMatch && !event.shiftKey && !event.altKey) {
         event.preventDefault();
