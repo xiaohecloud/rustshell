@@ -1,6 +1,6 @@
 [package]
 name = "rustshell"
-version = "0.3.2"
+version = "0.4.0"
 description = "RustShell - a modern SSH & local terminal client"
 authors = ["RustShell"]
 edition = "2021"

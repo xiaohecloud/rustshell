@@ -282,8 +282,6 @@ interface ConnectPlan {
   passphrase?: string;
   /** When set, credentials are tried one by one in this order until one succeeds. */
   defaultAttempts?: DefaultAttemptsPlan;
-  /** Replace this tab in place after a successful connection (e.g. local ssh command or exit fallback). */
-  replaceTabKey?: string;
 }
 
 interface SecretEntry {
@@ -445,8 +443,8 @@ export function App({ backend }: { backend: Backend }) {
   const snippetsRef = useRef(snippets);
   const sendSnippetRef = useRef<(snippet: Snippet) => void>(() => undefined);
   const localInputBuffersRef = useRef<Map<string, string>>(new Map());
-  const handleQuickTargetRef = useRef<((target: QuickTarget, replaceTabKey?: string) => void) | null>(null);
-  const fallbackToLocalRef = useRef<((tab: SessionTab) => void) | null>(null);
+  const handleQuickTargetRef = useRef<((target: QuickTarget) => void) | null>(null);
+  const lastActiveLocalKeyRef = useRef<string | null>(null);
   const infoRef = useRef(info);
   const settingsRef = useRef(settings);
   const uiRef = useRef<UiState>({ sidebarOpen, sftpOpen, snippetsOpen });
@@ -460,6 +458,16 @@ export function App({ backend }: { backend: Backend }) {
   infoRef.current = info;
   settingsRef.current = settings;
   uiRef.current = { sidebarOpen, sftpOpen, snippetsOpen };
+
+  // Remember the most recently active connected local terminal. When an SSH session
+  // ends, the user returns to this local prompt (Xshell-like) instead of having the
+  // SSH tab converted into PowerShell/CMD.
+  useEffect(() => {
+    const active = tabs.find((t) => t.key === activeKey);
+    if (active && active.kind === "local" && active.status === "connected") {
+      lastActiveLocalKeyRef.current = active.key;
+    }
+  }, [tabs, activeKey]);
 
   const activeTab = tabs.find((t) => t.key === activeKey) ?? undefined;
   const connectedProfileIds = new Set(tabs.filter((t) => t.status === "connected" && t.profileId).map((t) => t.profileId as string));
@@ -583,17 +591,20 @@ export function App({ backend }: { backend: Backend }) {
           tabsRef.current = next;
           return next;
         });
-        // SSH session ended naturally (e.g. after typing exit): fall back to a local
-        // shell instead of leaving a dead "session ended" tab. User-initiated tab
-        // closes remove the tab before the backend exit event arrives, so they do not
-        // trigger this fallback.
+        // SSH session ended naturally (e.g. after typing exit). Keep the SSH tab with
+        // its original title and red closed indicator so it can be reconnected or
+        // closed (Xshell-style). If that tab was active, return to the most recently
+        // used connected local terminal instead of replacing the SSH tab with a shell.
         if (exiting && exiting.kind === "ssh" && exiting.status === "connected") {
           window.setTimeout(() => {
-            const current = tabsRef.current.find((t) => t.key === exiting.key);
-            if (current && current.kind === "ssh" && current.status === "closed") {
-              fallbackToLocalRef.current?.(current);
+            if (activeKeyRef.current !== exiting.key) return;
+            const localTabs = tabsRef.current.filter((t) => t.kind === "local" && t.status === "connected");
+            const target = localTabs.find((t) => t.key === lastActiveLocalKeyRef.current) ?? localTabs[localTabs.length - 1];
+            if (target) {
+              activeKeyRef.current = target.key;
+              setActiveKey(target.key);
             }
-          }, 60);
+          }, 40);
         }
       })
       .then((unlisten) => {
@@ -762,36 +773,6 @@ export function App({ backend }: { backend: Backend }) {
     setActiveKey(tab.key);
   };
 
-  // Opens a local shell in place of an SSH tab that just ended, giving the user a
-  // cmd/PowerShell prompt where they can run ping/ipconfig or type another ssh host.
-  const fallbackSshToLocal = async (tab: SessionTab) => {
-    if (tab.kind !== "ssh" || tab.status !== "closed") return;
-    const shell = shellById(infoRef.current, null);
-    const label = shell?.label || "本地终端";
-    const size = makeSize("local");
-    const cols = tab.cols || size.cols;
-    const rows = tab.rows || size.rows;
-    try {
-      const resp = await backend.connectSession({ kind: "local", name: label, cols, rows, localShell: shell?.id });
-      const current = tabsRef.current.find((t) => t.key === tab.key);
-      if (!current) {
-        void backend.closeSession(resp.sessionId).catch(() => undefined);
-        return;
-      }
-      addTab(
-        resp,
-        { kind: "local", name: label, localShell: shell?.id },
-        label + (shell?.program ? " · " + shell.program : ""),
-        cols,
-        rows,
-        tab.key,
-      );
-      notify("info", "SSH 会话已结束，已切换到本地终端；输入 ssh 可连接下一台主机");
-    } catch (err) {
-      notify("error", "SSH 会话已结束，自动打开本地终端失败：" + asBackendError(err).message);
-    }
-  };
-  fallbackToLocalRef.current = fallbackSshToLocal;
 
   const closeTabNow = useCallback(
     (key: string) => {
@@ -967,7 +948,6 @@ export function App({ backend }: { backend: Backend }) {
             loginLabel,
             cols,
             rows,
-            plan.replaceTabKey,
           );
           return;
         } catch (err) {
@@ -1083,7 +1063,7 @@ export function App({ backend }: { backend: Backend }) {
         };
         try {
           const resp = await backend.connectSession(req);
-          addTab(resp, { ...base, localShell: base.localShell || shell?.id, name: label }, label + (shell?.program ? " · " + shell.program : ""), cols, rows, plan.replaceTabKey);
+          addTab(resp, { ...base, localShell: base.localShell || shell?.id, name: label }, label + (shell?.program ? " · " + shell.program : ""), cols, rows);
         } catch (err) {
           notify("error", asBackendError(err).message);
         }
@@ -1170,7 +1150,6 @@ export function App({ backend }: { backend: Backend }) {
             targetLabel,
             cols,
             rows,
-            plan.replaceTabKey,
           );
           return;
         } catch (err) {
@@ -1251,13 +1230,11 @@ export function App({ backend }: { backend: Backend }) {
   // Quick connect: use the active, enabled default configuration to connect directly,
   // trying its authentication attempts in order (without creating a saved session).
   // If defaults are disabled or have no attempt, fall back to the connection dialog.
-  const handleQuickTarget = (target: QuickTarget, replaceTabKey?: string) => {
+  const handleQuickTarget = (target: QuickTarget) => {
     void (async () => {
       const resolved = await resolveOpenSshTarget(target.host, target.username, target.port);
       if (resolved) {
-        const plan = planFromOpenSshTarget(resolved);
-        plan.replaceTabKey = replaceTabKey;
-        void executePlan(plan);
+        void executePlan(planFromOpenSshTarget(resolved));
         return;
       }
       const state = defaultsRef.current;
@@ -1270,7 +1247,6 @@ export function App({ backend }: { backend: Backend }) {
       const plan = planFromDefaultConfig(config, target.host.trim(), port, {
         usernameOverride: target.username?.trim() || undefined,
       });
-      plan.replaceTabKey = replaceTabKey;
       void executePlan(plan);
     })();
   };
@@ -1291,7 +1267,7 @@ export function App({ backend }: { backend: Backend }) {
             const target = parseLocalSshCommand(request.command);
             if (!target) continue;
             localInputBuffersRef.current.delete(source.key);
-            handleQuickTargetRef.current?.(target, source.key);
+            handleQuickTargetRef.current?.(target);
           }
         }
       } catch {
@@ -1586,7 +1562,8 @@ export function App({ backend }: { backend: Backend }) {
             // unexecuted line with Ctrl+C so cancelling the RustShell connection flow
             // and pressing Enter again cannot accidentally launch system ssh on it.
             void backend.sendInput(sessionId, "\x03").catch(() => undefined);
-            handleQuickTarget(sshTarget, source.key);
+            // Open the SSH session in a new tab; keep the local middleware terminal alive.
+            handleQuickTarget(sshTarget);
             return;
           }
         } else if (cleanedData.includes("\r") || cleanedData.includes("\n")) {
@@ -1603,7 +1580,8 @@ export function App({ backend }: { backend: Backend }) {
             if (existing.trim()) {
               void backend.sendInput(sessionId, "\x03").catch(() => undefined);
             }
-            handleQuickTarget(sshTarget, source.key);
+            // Open the SSH session in a new tab; keep the local middleware terminal alive.
+            handleQuickTarget(sshTarget);
             return;
           }
         } else {
