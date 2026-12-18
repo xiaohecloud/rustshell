@@ -1189,6 +1189,12 @@ export const mockBackend: Backend = {
     return [];
   },
 
+  async getSshHomeDir(sessionId: string): Promise<string> {
+    await sleep(30);
+    const session = sftpSession(sessionId);
+    return session.username === "root" ? "/root" : "/home/" + session.username;
+  },
+
   async getSshConfigInfo(): Promise<SshConfigInfo> {
     await sleep(70);
     return {

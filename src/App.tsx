@@ -2,6 +2,15 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { Info, Link2, Link2Off, Plus, Unplug, X, Zap } from "lucide-react";
 import type { Backend } from "./lib/backend";
 import { asBackendError } from "./lib/backend";
+import {
+  applyCwdFromCommand,
+  applyRemoteHome,
+  buildLocalCdCommand,
+  buildSshCdCommand,
+  createLocalCwdState,
+  createSshCwdState,
+  type SessionCwd,
+} from "./lib/sessionCwd";
 import type {
   AppInfo,
   AuthMethod,
@@ -284,6 +293,8 @@ interface ConnectPlan {
   defaultAttempts?: DefaultAttemptsPlan;
   /** Attach the SSH session as an overlay in this local tab, keeping its local shell alive. */
   overlayTabKey?: string;
+  /** Current directory for a duplicated session (after initial cd). */
+  initialCwd?: string;
 }
 
 interface SecretEntry {
@@ -313,6 +324,7 @@ interface ManualAuthEntry {
   username?: string;
   busy?: boolean;
   overlayTabKey?: string;
+  initialCwd?: string;
 }
 
 interface AppConfirm {
@@ -446,6 +458,8 @@ export function App({ backend }: { backend: Backend }) {
   const snippetsRef = useRef(snippets);
   const sendSnippetRef = useRef<(snippet: Snippet) => void>(() => undefined);
   const localInputBuffersRef = useRef<Map<string, string>>(new Map());
+  const sessionCwdRef = useRef<Map<string, SessionCwd>>(new Map());
+  const commandLineRef = useRef<Map<string, string>>(new Map());
   const handleQuickTargetRef = useRef<((target: QuickTarget, overlayTabKey?: string) => void) | null>(null);
   const pendingOverlayTabKeyRef = useRef<string | null>(null);
   const infoRef = useRef(info);
@@ -612,6 +626,7 @@ export function App({ backend }: { backend: Backend }) {
           void (async () => {
             try {
               const resp = await backend.connectSession({ kind: "local", name: label, cols, rows, localShell: shell?.id });
+              seedSessionCwd(resp.sessionId, "local", undefined, shell?.program);
               const idx = tabsRef.current.findIndex((t) => t.key === tabKey);
               if (idx < 0) {
                 void backend.closeSession(resp.sessionId).catch(() => undefined);
@@ -786,6 +801,53 @@ export function App({ backend }: { backend: Backend }) {
     return { base, ...makeSize("ssh") };
   };
 
+  const seedSessionCwd = (sessionId: string, kind: SessionKind, username?: string, localProgram?: string, initialCwd?: string) => {
+    if (kind === "local") {
+      const state = createLocalCwdState(infoRef.current?.homeDir ?? "", infoRef.current?.os ?? "", localProgram);
+      if (!state) return;
+      if (initialCwd) {
+        state.cwd = initialCwd;
+        state.pinned = true;
+      }
+      sessionCwdRef.current.set(sessionId, state);
+      return;
+    }
+    const state = createSshCwdState(username);
+    if (initialCwd) {
+      state.cwd = initialCwd;
+      state.pinned = true;
+    }
+    sessionCwdRef.current.set(sessionId, state);
+    void backend.getSshHomeDir(sessionId)
+      .then((home) => {
+        const current = sessionCwdRef.current.get(sessionId);
+        if (current) applyRemoteHome(current, home);
+      })
+      .catch(() => undefined);
+  };
+
+  const trackSessionInput = (sessionId: string, data: string) => {
+    const cwdState = sessionCwdRef.current.get(sessionId);
+    if (!cwdState) return;
+    const parsed = stripEscapeSequences(data);
+    let buffer = commandLineRef.current.get(sessionId) ?? "";
+    if (parsed.hadOtherEscape) buffer = "";
+    for (const ch of parsed.text) {
+      if (ch === "\r" || ch === "\n") {
+        const line = buffer.trim();
+        buffer = "";
+        if (line) applyCwdFromCommand(cwdState, line);
+      } else if (ch === "\x7f" || ch === "\b") {
+        buffer = buffer.slice(0, -1);
+      } else if (ch === "\x03" || ch === "\x15" || ch === "\t") {
+        buffer = "";
+      } else if (ch >= " ") {
+        buffer += ch;
+      }
+    }
+    commandLineRef.current.set(sessionId, buffer);
+  };
+
   const addTab = (
     resp: { sessionId: string; title: string },
     base: ConnectBase,
@@ -793,6 +855,7 @@ export function App({ backend }: { backend: Backend }) {
     cols: number,
     rows: number,
     replaceTabKey?: string,
+    initialCwd?: string,
   ) => {
     const tab: SessionTab = {
       key: resp.sessionId,
@@ -835,6 +898,13 @@ export function App({ backend }: { backend: Backend }) {
       }
       void backend.closeSession(replaced.sessionId).catch(() => undefined);
     }
+    seedSessionCwd(
+      resp.sessionId,
+      base.kind,
+      base.username,
+      base.kind === "local" ? shellById(infoRef.current, base.localShell)?.program : undefined,
+      initialCwd,
+    );
     activeKeyRef.current = tab.key;
     setActiveKey(tab.key);
   };
@@ -849,19 +919,20 @@ export function App({ backend }: { backend: Backend }) {
     cols: number,
     rows: number,
     overlayTabKey?: string,
+    initialCwd?: string,
   ) => {
     const list = tabsRef.current;
     const overlayIndex = overlayTabKey
       ? list.findIndex((t) => t.key === overlayTabKey && (t.kind === "local" ? t.status === "connected" : Boolean(t.localSessionId)))
       : -1;
     if (overlayIndex < 0) {
-      addTab(resp, base, targetTitle, cols, rows);
+      addTab(resp, base, targetTitle, cols, rows, undefined, initialCwd);
       return;
     }
     const old = list[overlayIndex];
     const localSessionId = old.kind === "local" ? old.sessionId : old.localSessionId;
     if (!localSessionId) {
-      addTab(resp, base, targetTitle, cols, rows);
+      addTab(resp, base, targetTitle, cols, rows, undefined, initialCwd);
       return;
     }
     const tab: SessionTab = {
@@ -891,6 +962,7 @@ export function App({ backend }: { backend: Backend }) {
     next[overlayIndex] = tab;
     tabsRef.current = next;
     setTabs(next);
+    seedSessionCwd(resp.sessionId, "ssh", base.username, undefined, initialCwd);
     activeKeyRef.current = tab.key;
     setActiveKey(tab.key);
   };
@@ -1073,6 +1145,7 @@ export function App({ backend }: { backend: Backend }) {
             cols,
             rows,
             plan.overlayTabKey,
+            plan.initialCwd,
           );
           return;
         } catch (err) {
@@ -1156,6 +1229,7 @@ export function App({ backend }: { backend: Backend }) {
       rows,
       trustedFingerprint,
       overlayTabKey: plan.overlayTabKey,
+      initialCwd: plan.initialCwd,
       notice:
         "配置“" + tries.configName + "”的 " + attempts.length + " 种认证方式均未登录成功" +
         (lastError ? "（" + lastError + "）" : "") +
@@ -1189,7 +1263,7 @@ export function App({ backend }: { backend: Backend }) {
         };
         try {
           const resp = await backend.connectSession(req);
-          addTab(resp, { ...base, localShell: base.localShell || shell?.id, name: label }, label + (shell?.program ? " · " + shell.program : ""), cols, rows);
+          addTab(resp, { ...base, localShell: base.localShell || shell?.id, name: label }, label + (shell?.program ? " · " + shell.program : ""), cols, rows, undefined, plan.initialCwd);
         } catch (err) {
           notify("error", asBackendError(err).message);
         }
@@ -1277,6 +1351,7 @@ export function App({ backend }: { backend: Backend }) {
             cols,
             rows,
             plan.overlayTabKey,
+            plan.initialCwd,
           );
           return;
         } catch (err) {
@@ -1608,6 +1683,67 @@ export function App({ backend }: { backend: Backend }) {
     }
   };
 
+  const handleDuplicateTab = (tab: SessionTab) => {
+    if (tab.status === "closed") {
+      notify("info", "该会话已关闭，无法复制");
+      return;
+    }
+    if (connectingRef.current) {
+      notify("info", "已有连接正在进行，请稍候");
+      return;
+    }
+    const cwd = sessionCwdRef.current.get(tab.sessionId)?.cwd;
+    if (tab.kind === "ssh") {
+      const base = tab.reconnectBase;
+      if (!base) {
+        notify("error", "缺少会话连接信息，无法复制会话");
+        return;
+      }
+      const initialCommand = cwd ? buildSshCdCommand(cwd) : base.initialCommand;
+      if (base.profileId) {
+        const profile = profilesRef.current.find((p) => p.id === base.profileId);
+        if (profile) {
+          const plan = planFromProfile(profile);
+          plan.base = { ...plan.base, initialCommand };
+          plan.initialCwd = cwd;
+          void executePlan(plan);
+          return;
+        }
+      }
+      if (base.defaultConfigId && base.host) {
+        const config = defaultsRef.current.profiles.find((p) => p.id === base.defaultConfigId);
+        if (config && config.attempts.length > 0) {
+          const plan = planFromDefaultConfig(config, base.host, base.port || config.port || 22, {
+            name: base.name,
+            initialCommand,
+            usernameOverride: base.loginUsernameOverride,
+          });
+          plan.initialCwd = cwd;
+          void executePlan(plan);
+          return;
+        }
+      }
+      if (base.host) {
+        const plan = planFromBase(base);
+        plan.base = { ...plan.base, initialCommand };
+        plan.initialCwd = cwd;
+        void executePlan(plan);
+        return;
+      }
+      notify("error", "缺少会话连接信息，无法复制会话");
+      return;
+    }
+    const shell = shellById(infoRef.current, tab.localShell);
+    const initialCommand = buildLocalCdCommand(shell?.program, cwd, infoRef.current?.os);
+    const base: ConnectBase = {
+      kind: "local",
+      localShell: tab.localShell ?? shell?.id,
+      name: shell?.label || tab.localBaseTitle || tab.title || "本地终端",
+      initialCommand,
+    };
+    void executePlan({ base, ...makeSize("local"), initialCwd: cwd });
+  };
+
   const cycleTab = useCallback((direction: number) => {
     const list = tabsRef.current;
     if (list.length === 0) return;
@@ -1668,6 +1804,7 @@ export function App({ backend }: { backend: Backend }) {
     const source = tabsNow.find((t) => t.sessionId === sessionId) ?? tabsNow.find((t) => t.key === sessionId);
     // Input from a terminal that has just been replaced/closed is stale; ignore it.
     if (!source) return;
+    trackSessionInput(source.sessionId, data);
     let targets: SessionTab[] = [];
     if (source && syncEnabledRef.current && syncGroupRef.current.includes(source.key)) {
       const members = tabsNow.filter((t) => t.status === "connected" && syncGroupRef.current.includes(t.key));
@@ -1727,6 +1864,7 @@ export function App({ backend }: { backend: Backend }) {
         }
       }
     }
+    for (const target of targets) trackSessionInput(target.sessionId, data);
     const results = await Promise.allSettled([
       backend.sendInput(sessionId, data),
       ...targets.map((t) => backend.sendInput(t.sessionId, data)),
@@ -1828,6 +1966,7 @@ export function App({ backend }: { backend: Backend }) {
         entry.cols,
         entry.rows,
         entry.overlayTabKey,
+        entry.initialCwd,
       );
       setManualAuth(null);
     } catch (err) {
@@ -1953,6 +2092,7 @@ export function App({ backend }: { backend: Backend }) {
             onSelect={setActiveKey}
             onClose={requestCloseTab}
             onNew={openNewDialog}
+            onDuplicate={handleDuplicateTab}
             syncEnabled={syncEnabled}
             syncActive={syncActive}
             syncKeys={connectedSyncKeys}

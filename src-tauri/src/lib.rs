@@ -448,6 +448,20 @@ async fn sftp_write_text(
 }
 
 #[tauri::command]
+async fn get_ssh_home_dir(
+    session_id: String,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
+    let sessions = Arc::clone(&state.sessions);
+    let home = sessions.ssh_exec(&session_id, "printf '%s' \"$HOME\"").await?;
+    let home = home.trim().trim_matches('\r').to_string();
+    if home.is_empty() {
+        return Err(AppError::new("SSH_ERROR", "无法获取远程主目录"));
+    }
+    Ok(home)
+}
+
+#[tauri::command]
 async fn monitor_snapshot(
     session_id: String,
     state: State<'_, AppState>,
@@ -514,6 +528,7 @@ pub fn run() {
             sftp_download,
             sftp_read_text,
             sftp_write_text,
+            get_ssh_home_dir,
             monitor_snapshot
         ])
         .run(tauri::generate_context!())

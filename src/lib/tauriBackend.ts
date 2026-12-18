@@ -76,6 +76,9 @@ export const tauriBackend: Backend = {
   takeLocalSshRequests() {
     return call<LocalSshRequest[]>("take_local_ssh_requests");
   },
+  getSshHomeDir(sessionId: string) {
+    return call<string>("get_ssh_home_dir", { sessionId });
+  },
   getSshConfigInfo() {
     return call<SshConfigInfo>("get_ssh_config_info");
   },

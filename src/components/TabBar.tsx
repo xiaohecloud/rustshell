@@ -8,6 +8,7 @@ interface TabBarProps {
   onSelect: (key: string) => void;
   onClose: (key: string) => void;
   onNew: () => void;
+  onDuplicate: (tab: SessionTab) => void;
   syncEnabled: boolean;
   syncActive: boolean;
   syncKeys: string[];
@@ -15,7 +16,7 @@ interface TabBarProps {
   onOpenSync: () => void;
 }
 
-export function TabBar({ tabs, activeKey, onSelect, onClose, onNew, syncEnabled, syncActive, syncKeys, syncCount, onOpenSync }: TabBarProps) {
+export function TabBar({ tabs, activeKey, onSelect, onClose, onNew, onDuplicate, syncEnabled, syncActive, syncKeys, syncCount, onOpenSync }: TabBarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollState, setScrollState] = useState({ overflow: false, left: false, right: false });
 
@@ -101,8 +102,12 @@ export function TabBar({ tabs, activeKey, onSelect, onClose, onNew, syncEnabled,
               aria-selected={active}
               tabIndex={0}
               className={"tab" + (active ? " is-active" : "") + (closed ? " is-closed" : "") + (tab.sshDisconnected ? " is-ssh-disconnected" : "")}
-              title={tab.title + " · " + tab.subtitle + "（中键关闭）" + (closed && tab.exitReason ? "\n" + tab.exitReason : "") + (tab.sshDisconnected ? "\nSSH 已断开，当前为本地终端" : "")}
+              title={tab.title + " · " + tab.subtitle + "（双击复制会话并进入当前目录，中键关闭）" + (closed && tab.exitReason ? "\n" + tab.exitReason : "") + (tab.sshDisconnected ? "\nSSH 已断开，当前为本地终端" : "")}
               onClick={() => onSelect(tab.key)}
+              onDoubleClick={(event) => {
+                if ((event.target as HTMLElement).closest("button")) return;
+                onDuplicate(tab);
+              }}
               onMouseDown={(event) => {
                 if (event.button === 1) event.preventDefault();
               }}

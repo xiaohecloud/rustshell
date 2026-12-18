@@ -70,6 +70,7 @@ export interface Backend {
 
   probeHost(host: string, port: number, proxyJump?: ProxyHop[]): Promise<HostKeyInfo>;
   takeLocalSshRequests(): Promise<LocalSshRequest[]>;
+  getSshHomeDir(sessionId: string): Promise<string>;
   getSshConfigInfo(): Promise<SshConfigInfo>;
   resolveSshTarget(host: string, username?: string, port?: number): Promise<OpenSshTarget>;
   connectSession(req: ConnectRequest): Promise<ConnectResponse>;
