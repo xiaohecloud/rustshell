@@ -93,14 +93,15 @@ export function TabBar({ tabs, activeKey, onSelect, onClose, onNew, syncEnabled,
         {tabs.map((tab) => {
           const active = tab.key === activeKey;
           const closed = tab.status === "closed";
+          const disconnected = closed || Boolean(tab.sshDisconnected);
           return (
             <div
               key={tab.key}
               role="tab"
               aria-selected={active}
               tabIndex={0}
-              className={"tab" + (active ? " is-active" : "") + (closed ? " is-closed" : "")}
-              title={tab.title + " · " + tab.subtitle + "（中键关闭）" + (closed && tab.exitReason ? "\n" + tab.exitReason : "")}
+              className={"tab" + (active ? " is-active" : "") + (closed ? " is-closed" : "") + (tab.sshDisconnected ? " is-ssh-disconnected" : "")}
+              title={tab.title + " · " + tab.subtitle + "（中键关闭）" + (closed && tab.exitReason ? "\n" + tab.exitReason : "") + (tab.sshDisconnected ? "\nSSH 已断开，当前为本地终端" : "")}
               onClick={() => onSelect(tab.key)}
               onMouseDown={(event) => {
                 if (event.button === 1) event.preventDefault();
@@ -119,11 +120,11 @@ export function TabBar({ tabs, activeKey, onSelect, onClose, onNew, syncEnabled,
                 }
               }}
             >
-              <span className={"tab-status " + (closed ? "is-closed" : "is-connected")} />
+              <span className={"tab-status " + (disconnected ? "is-closed" : "is-connected")} />
               <span className="tab-icon">
                 {closed ? <Unplug size={14} /> : tab.kind === "ssh" ? <Server size={14} /> : <SquareTerminal size={14} />}
               </span>
-              {syncEnabled && !closed && syncKeys.includes(tab.key) && (
+              {syncEnabled && !closed && !tab.sshDisconnected && syncKeys.includes(tab.key) && (
                 <span className="tab-sync-mark" title="参与同步输入"><Link2 size={12} /></span>
               )}
               <span className="tab-title">{tab.title}</span>

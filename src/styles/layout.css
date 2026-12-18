@@ -796,6 +796,18 @@
 .tab-status.is-closed {
   background: var(--text-muted);
 }
+.tab-status.is-closed.is-ssh-disconnected,
+.tab.is-ssh-disconnected .tab-status.is-closed {
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--danger-soft);
+}
+.tab.is-ssh-disconnected .tab-icon {
+  color: var(--danger);
+  opacity: 0.85;
+}
+.tab.is-ssh-disconnected .tab-title {
+  color: var(--text-secondary);
+}
 .tab-icon {
   display: flex;
   align-items: center;

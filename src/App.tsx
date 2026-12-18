@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Info, Link2, Link2Off, Plus, Unplug, X, Zap } from "lucide-react";
 import type { Backend } from "./lib/backend";
 import { asBackendError } from "./lib/backend";
@@ -282,6 +282,8 @@ interface ConnectPlan {
   passphrase?: string;
   /** When set, credentials are tried one by one in this order until one succeeds. */
   defaultAttempts?: DefaultAttemptsPlan;
+  /** Attach the SSH session as an overlay in this local tab, keeping its local shell alive. */
+  overlayTabKey?: string;
 }
 
 interface SecretEntry {
@@ -310,6 +312,7 @@ interface ManualAuthEntry {
   error?: string;
   username?: string;
   busy?: boolean;
+  overlayTabKey?: string;
 }
 
 interface AppConfirm {
@@ -443,8 +446,8 @@ export function App({ backend }: { backend: Backend }) {
   const snippetsRef = useRef(snippets);
   const sendSnippetRef = useRef<(snippet: Snippet) => void>(() => undefined);
   const localInputBuffersRef = useRef<Map<string, string>>(new Map());
-  const handleQuickTargetRef = useRef<((target: QuickTarget) => void) | null>(null);
-  const lastActiveLocalKeyRef = useRef<string | null>(null);
+  const handleQuickTargetRef = useRef<((target: QuickTarget, overlayTabKey?: string) => void) | null>(null);
+  const pendingOverlayTabKeyRef = useRef<string | null>(null);
   const infoRef = useRef(info);
   const settingsRef = useRef(settings);
   const uiRef = useRef<UiState>({ sidebarOpen, sftpOpen, snippetsOpen });
@@ -458,16 +461,6 @@ export function App({ backend }: { backend: Backend }) {
   infoRef.current = info;
   settingsRef.current = settings;
   uiRef.current = { sidebarOpen, sftpOpen, snippetsOpen };
-
-  // Remember the most recently active connected local terminal. When an SSH session
-  // ends, the user returns to this local prompt (Xshell-like) instead of having the
-  // SSH tab converted into PowerShell/CMD.
-  useEffect(() => {
-    const active = tabs.find((t) => t.key === activeKey);
-    if (active && active.kind === "local" && active.status === "connected") {
-      lastActiveLocalKeyRef.current = active.key;
-    }
-  }, [tabs, activeKey]);
 
   const activeTab = tabs.find((t) => t.key === activeKey) ?? undefined;
   const connectedProfileIds = new Set(tabs.filter((t) => t.status === "connected" && t.profileId).map((t) => t.profileId as string));
@@ -582,6 +575,90 @@ export function App({ backend }: { backend: Backend }) {
     void backend
       .onTerminalExit((event) => {
         const exiting = tabsRef.current.find((t) => t.sessionId === event.sessionId);
+        if (exiting && exiting.kind === "ssh" && exiting.status === "connected") {
+          const localSessionId = exiting.localSessionId;
+          if (localSessionId) {
+            // SSH was an overlay on a local base: hide SSH and reveal the still-running
+            // local terminal in the same tab (same prompt/scrollback), like Xshell.
+            const fallback = exiting.localBaseOrigin === "fallback";
+            const next: SessionTab[] = tabsRef.current.map((t) => {
+              if (t.sessionId !== event.sessionId) return t;
+              return {
+                ...t,
+                sessionId: localSessionId,
+                kind: "local" as const,
+                status: "connected" as const,
+                title: fallback ? t.title : (t.localBaseTitle || t.title),
+                subtitle: fallback ? (t.localBaseSubtitle || t.subtitle) : (t.localBaseSubtitle || t.subtitle),
+                sshDisconnected: fallback,
+                exitReason: undefined,
+                exitCode: null,
+                reconnectBase: undefined,
+              };
+            });
+            tabsRef.current = next;
+            setTabs(next);
+            return;
+          }
+          // Pure SSH tab: open a local fallback prompt in the same tab, keeping the
+          // SSH session title and showing a red disconnected indicator.
+          const shell = shellById(infoRef.current, null);
+          const label = shell?.label || "本地终端";
+          const cols = exiting.cols || 100;
+          const rows = exiting.rows || 30;
+          const tabKey = exiting.key;
+          const originalTitle = exiting.title;
+          const originalSubtitle = exiting.subtitle;
+          void (async () => {
+            try {
+              const resp = await backend.connectSession({ kind: "local", name: label, cols, rows, localShell: shell?.id });
+              const idx = tabsRef.current.findIndex((t) => t.key === tabKey);
+              if (idx < 0) {
+                void backend.closeSession(resp.sessionId).catch(() => undefined);
+                return;
+              }
+              const old = tabsRef.current[idx];
+              if (old.sessionId !== event.sessionId) {
+                void backend.closeSession(resp.sessionId).catch(() => undefined);
+                return;
+              }
+              const next = [...tabsRef.current];
+              next[idx] = {
+                ...old,
+                sessionId: resp.sessionId,
+                kind: "local",
+                status: "connected",
+                localSessionId: resp.sessionId,
+                localBaseTitle: label,
+                localBaseSubtitle: label + (shell?.program ? " · " + shell.program : ""),
+                localBaseOrigin: "fallback",
+                localShell: shell?.id ?? old.localShell,
+                title: originalTitle,
+                subtitle: originalSubtitle,
+                exitReason: undefined,
+                exitCode: null,
+                sshDisconnected: true,
+                reconnectBase: undefined,
+                cols,
+                rows,
+              };
+              tabsRef.current = next;
+              setTabs(next);
+            } catch (err) {
+              setTabs((prev) => {
+                const next = prev.map((t) =>
+                  t.key === tabKey
+                    ? { ...t, status: "closed" as const, exitReason: event.reason, exitCode: event.exitCode ?? null }
+                    : t,
+                );
+                tabsRef.current = next;
+                return next;
+              });
+              notify("error", "SSH 会话已结束，打开本地终端失败：" + asBackendError(err).message);
+            }
+          })();
+          return;
+        }
         setTabs((prev) => {
           const next = prev.map((t) =>
             t.sessionId === event.sessionId
@@ -591,21 +668,6 @@ export function App({ backend }: { backend: Backend }) {
           tabsRef.current = next;
           return next;
         });
-        // SSH session ended naturally (e.g. after typing exit). Keep the SSH tab with
-        // its original title and red closed indicator so it can be reconnected or
-        // closed (Xshell-style). If that tab was active, return to the most recently
-        // used connected local terminal instead of replacing the SSH tab with a shell.
-        if (exiting && exiting.kind === "ssh" && exiting.status === "connected") {
-          window.setTimeout(() => {
-            if (activeKeyRef.current !== exiting.key) return;
-            const localTabs = tabsRef.current.filter((t) => t.kind === "local" && t.status === "connected");
-            const target = localTabs.find((t) => t.key === lastActiveLocalKeyRef.current) ?? localTabs[localTabs.length - 1];
-            if (target) {
-              activeKeyRef.current = target.key;
-              setActiveKey(target.key);
-            }
-          }, 40);
-        }
       })
       .then((unlisten) => {
         if (cancelled) unlisten();
@@ -745,6 +807,10 @@ export function App({ backend }: { backend: Backend }) {
       profileId: base.profileId,
       localShell: base.localShell,
       reconnectBase: { ...base, name: base.name },
+      localSessionId: base.kind === "local" ? resp.sessionId : undefined,
+      localBaseTitle: base.kind === "local" ? resp.title || base.name || subtitle : undefined,
+      localBaseSubtitle: base.kind === "local" ? subtitle : undefined,
+      localBaseOrigin: base.kind === "local" ? "local" : undefined,
       cols,
       rows,
     };
@@ -773,6 +839,61 @@ export function App({ backend }: { backend: Backend }) {
     setActiveKey(tab.key);
   };
 
+  // Attach a successful SSH connection to an existing local tab as an overlay.
+  // The local shell session stays alive underneath so exiting SSH returns to the
+  // same prompt (Xshell-style) without losing the local terminal buffer.
+  const commitSshTab = (
+    resp: { sessionId: string; title: string },
+    base: ConnectBase,
+    targetTitle: string,
+    cols: number,
+    rows: number,
+    overlayTabKey?: string,
+  ) => {
+    const list = tabsRef.current;
+    const overlayIndex = overlayTabKey
+      ? list.findIndex((t) => t.key === overlayTabKey && (t.kind === "local" ? t.status === "connected" : Boolean(t.localSessionId)))
+      : -1;
+    if (overlayIndex < 0) {
+      addTab(resp, base, targetTitle, cols, rows);
+      return;
+    }
+    const old = list[overlayIndex];
+    const localSessionId = old.kind === "local" ? old.sessionId : old.localSessionId;
+    if (!localSessionId) {
+      addTab(resp, base, targetTitle, cols, rows);
+      return;
+    }
+    const tab: SessionTab = {
+      ...old,
+      sessionId: resp.sessionId,
+      title: resp.title || base.name || targetTitle,
+      subtitle: targetTitle,
+      kind: "ssh",
+      status: "connected",
+      host: base.host,
+      port: base.port,
+      username: base.username,
+      profileId: base.profileId,
+      localShell: old.localShell,
+      reconnectBase: { ...base, name: base.name },
+      localSessionId,
+      localBaseTitle: old.localBaseTitle ?? (old.kind === "local" ? old.title : undefined),
+      localBaseSubtitle: old.localBaseSubtitle ?? (old.kind === "local" ? old.subtitle : undefined),
+      localBaseOrigin: old.localBaseOrigin ?? (old.kind === "local" ? "local" : "fallback"),
+      sshDisconnected: false,
+      exitReason: undefined,
+      exitCode: null,
+      cols,
+      rows,
+    };
+    const next = [...list];
+    next[overlayIndex] = tab;
+    tabsRef.current = next;
+    setTabs(next);
+    activeKeyRef.current = tab.key;
+    setActiveKey(tab.key);
+  };
 
   const closeTabNow = useCallback(
     (key: string) => {
@@ -790,6 +911,9 @@ export function App({ backend }: { backend: Backend }) {
         setActiveKey(nextActive);
       }
       void backend.closeSession(tab.sessionId).catch(() => undefined);
+      if (tab.localSessionId && tab.localSessionId !== tab.sessionId) {
+        void backend.closeSession(tab.localSessionId).catch(() => undefined);
+      }
     },
     [backend],
   );
@@ -932,7 +1056,7 @@ export function App({ backend }: { backend: Backend }) {
         };
         try {
           const resp = await backend.connectSession(req);
-          addTab(
+          commitSshTab(
             resp,
             {
               ...plan.base,
@@ -948,6 +1072,7 @@ export function App({ backend }: { backend: Backend }) {
             loginLabel,
             cols,
             rows,
+            plan.overlayTabKey,
           );
           return;
         } catch (err) {
@@ -1030,6 +1155,7 @@ export function App({ backend }: { backend: Backend }) {
       cols,
       rows,
       trustedFingerprint,
+      overlayTabKey: plan.overlayTabKey,
       notice:
         "配置“" + tries.configName + "”的 " + attempts.length + " 种认证方式均未登录成功" +
         (lastError ? "（" + lastError + "）" : "") +
@@ -1144,12 +1270,13 @@ export function App({ backend }: { backend: Backend }) {
         };
         try {
           const resp = await backend.connectSession(req);
-          addTab(
+          commitSshTab(
             resp,
             { ...base, host, port, username, authMethod, name: base.name },
             targetLabel,
             cols,
             rows,
+            plan.overlayTabKey,
           );
           return;
         } catch (err) {
@@ -1213,11 +1340,13 @@ export function App({ backend }: { backend: Backend }) {
   };
 
   const openNewDialog = useCallback(() => {
+    pendingOverlayTabKeyRef.current = null;
     dialogSeq.current += 1;
     setDialog({ id: dialogSeq.current, mode: "new" });
   }, []);
 
   const openEditDialog = useCallback((profile: Profile) => {
+    pendingOverlayTabKeyRef.current = null;
     dialogSeq.current += 1;
     setDialog({ id: dialogSeq.current, mode: "edit", profile });
   }, []);
@@ -1230,23 +1359,29 @@ export function App({ backend }: { backend: Backend }) {
   // Quick connect: use the active, enabled default configuration to connect directly,
   // trying its authentication attempts in order (without creating a saved session).
   // If defaults are disabled or have no attempt, fall back to the connection dialog.
-  const handleQuickTarget = (target: QuickTarget) => {
+  const handleQuickTarget = (target: QuickTarget, overlayTabKey?: string) => {
     void (async () => {
       const resolved = await resolveOpenSshTarget(target.host, target.username, target.port);
       if (resolved) {
-        void executePlan(planFromOpenSshTarget(resolved));
+        pendingOverlayTabKeyRef.current = null;
+        const plan = planFromOpenSshTarget(resolved);
+        plan.overlayTabKey = overlayTabKey;
+        void executePlan(plan);
         return;
       }
       const state = defaultsRef.current;
       const config = state.enabled ? activeDefaultsProfile(state) : null;
       if (!config || config.attempts.length === 0) {
+        pendingOverlayTabKeyRef.current = overlayTabKey ?? null;
         openQuickDialog(target);
         return;
       }
+      pendingOverlayTabKeyRef.current = null;
       const port = target.port ?? (config.port || 22);
       const plan = planFromDefaultConfig(config, target.host.trim(), port, {
         usernameOverride: target.username?.trim() || undefined,
       });
+      plan.overlayTabKey = overlayTabKey;
       void executePlan(plan);
     })();
   };
@@ -1267,7 +1402,7 @@ export function App({ backend }: { backend: Backend }) {
             const target = parseLocalSshCommand(request.command);
             if (!target) continue;
             localInputBuffersRef.current.delete(source.key);
-            handleQuickTargetRef.current?.(target);
+            handleQuickTargetRef.current?.(target, source.key);
           }
         }
       } catch {
@@ -1336,18 +1471,20 @@ export function App({ backend }: { backend: Backend }) {
 
   const handleQuickConnectFromDialog = (input: ProfileInput) => {
     setDialog(null);
+    const overlayTabKey = pendingOverlayTabKeyRef.current ?? undefined;
+    pendingOverlayTabKeyRef.current = null;
     void (async () => {
       // OpenSSH config aliases / Match rules take precedence over the dialog's
       // prefilled defaults, matching what "ssh <host>" does on the command line.
       if (input.kind === "ssh" && input.host.trim()) {
         const resolved = await resolveOpenSshTarget(input.host);
         if (resolved) {
-          void executePlan(
-            planFromOpenSshTarget(resolved, {
-              name: input.name.trim() || undefined,
-              initialCommand: input.initialCommand ?? undefined,
-            }),
-          );
+          const plan = planFromOpenSshTarget(resolved, {
+            name: input.name.trim() || undefined,
+            initialCommand: input.initialCommand ?? undefined,
+          });
+          plan.overlayTabKey = overlayTabKey;
+          void executePlan(plan);
           return;
         }
       }
@@ -1367,12 +1504,12 @@ export function App({ backend }: { backend: Backend }) {
               (input.privateKeyPath ?? "").trim() === (first.privateKeyPath ?? "").trim());
           const explicitSecret = input.authMethod === "password" ? Boolean(input.password) : Boolean(input.passphrase);
           if (sameLogin && !explicitSecret) {
-            void executePlan(
-              planFromDefaultConfig(config, input.host.trim(), input.port || config.port || 22, {
-                name: input.name.trim() || undefined,
-                initialCommand: input.initialCommand ?? undefined,
-              }),
-            );
+            const plan = planFromDefaultConfig(config, input.host.trim(), input.port || config.port || 22, {
+              name: input.name.trim() || undefined,
+              initialCommand: input.initialCommand ?? undefined,
+            });
+            plan.overlayTabKey = overlayTabKey;
+            void executePlan(plan);
             return;
           }
         }
@@ -1393,6 +1530,7 @@ export function App({ backend }: { backend: Backend }) {
         ...makeSize(input.kind),
         secret: input.authMethod === "password" ? input.password ?? undefined : undefined,
         passphrase: input.authMethod === "key" ? input.passphrase ?? undefined : undefined,
+        overlayTabKey: input.kind === "ssh" ? overlayTabKey : undefined,
       };
       void executePlan(plan);
     })();
@@ -1562,8 +1700,8 @@ export function App({ backend }: { backend: Backend }) {
             // unexecuted line with Ctrl+C so cancelling the RustShell connection flow
             // and pressing Enter again cannot accidentally launch system ssh on it.
             void backend.sendInput(sessionId, "\x03").catch(() => undefined);
-            // Open the SSH session in a new tab; keep the local middleware terminal alive.
-            handleQuickTarget(sshTarget);
+            // Overlay the SSH session in this local tab; the local shell stays alive underneath.
+            handleQuickTarget(sshTarget, source.key);
             return;
           }
         } else if (cleanedData.includes("\r") || cleanedData.includes("\n")) {
@@ -1580,8 +1718,8 @@ export function App({ backend }: { backend: Backend }) {
             if (existing.trim()) {
               void backend.sendInput(sessionId, "\x03").catch(() => undefined);
             }
-            // Open the SSH session in a new tab; keep the local middleware terminal alive.
-            handleQuickTarget(sshTarget);
+            // Overlay the SSH session in this local tab; the local shell stays alive underneath.
+            handleQuickTarget(sshTarget, source.key);
             return;
           }
         } else {
@@ -1674,7 +1812,7 @@ export function App({ backend }: { backend: Backend }) {
         rows: entry.rows,
         initialCommand: entry.base.initialCommand,
       });
-      addTab(
+      commitSshTab(
         resp,
         {
           ...entry.base,
@@ -1689,6 +1827,7 @@ export function App({ backend }: { backend: Backend }) {
         username + "@" + entry.host + (entry.port !== 22 ? ":" + entry.port : ""),
         entry.cols,
         entry.rows,
+        entry.overlayTabKey,
       );
       setManualAuth(null);
     } catch (err) {
@@ -1850,21 +1989,69 @@ export function App({ backend }: { backend: Backend }) {
                 {tabs.length === 0 ? (
                   <Welcome info={info} onNewSession={openNewDialog} onLocalQuick={handleLocalQuick} />
                 ) : (
-                  tabs.map((tab) => (
-                    <TerminalPane
-                      key={tab.key}
-                      backend={backend}
-                      tab={tab}
-                      active={tab.key === activeKey}
-                      settings={settings}
-                      registerTerminalHandler={registerTerminalHandler}
-                      onInput={sendSessionInput}
-                      onResize={updateTabSize}
-                      onCloseTab={requestCloseTab}
-                      onReconnect={handleReconnect}
-                      onNotify={notify}
-                    />
-                  ))
+                  tabs.map((tab) => {
+                    if (!tab.localSessionId) {
+                      return (
+                        <TerminalPane
+                          key={tab.key}
+                          backend={backend}
+                          tab={tab}
+                          active={tab.key === activeKey}
+                          settings={settings}
+                          registerTerminalHandler={registerTerminalHandler}
+                          onInput={sendSessionInput}
+                          onResize={updateTabSize}
+                          onCloseTab={requestCloseTab}
+                          onReconnect={handleReconnect}
+                          onNotify={notify}
+                        />
+                      );
+                    }
+                    const localTab: SessionTab = {
+                      ...tab,
+                      key: tab.key,
+                      sessionId: tab.localSessionId,
+                      title: tab.localBaseTitle || "本地终端",
+                      subtitle: tab.localBaseSubtitle || "",
+                      kind: "local",
+                      status: "connected",
+                      exitReason: undefined,
+                      exitCode: null,
+                      sshDisconnected: false,
+                    };
+                    return (
+                      <Fragment key={tab.key}>
+                        <TerminalPane
+                          key={tab.key + ":local"}
+                          backend={backend}
+                          tab={localTab}
+                          active={tab.key === activeKey && tab.kind === "local"}
+                          settings={settings}
+                          registerTerminalHandler={registerTerminalHandler}
+                          onInput={sendSessionInput}
+                          onResize={updateTabSize}
+                          onCloseTab={requestCloseTab}
+                          onReconnect={handleReconnect}
+                          onNotify={notify}
+                        />
+                        {tab.kind === "ssh" && (
+                          <TerminalPane
+                            key={tab.key + ":ssh"}
+                            backend={backend}
+                            tab={tab}
+                            active={tab.key === activeKey}
+                            settings={settings}
+                            registerTerminalHandler={registerTerminalHandler}
+                            onInput={sendSessionInput}
+                            onResize={updateTabSize}
+                            onCloseTab={requestCloseTab}
+                            onReconnect={handleReconnect}
+                            onNotify={notify}
+                          />
+                        )}
+                      </Fragment>
+                    );
+                  })
                 )}
               </div>
               {snippetsOpen && (

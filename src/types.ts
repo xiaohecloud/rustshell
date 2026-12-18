@@ -340,6 +340,14 @@ export interface SessionTab {
   exitReason?: string;
   exitCode?: number | null;
   reconnectBase?: ConnectBase;
+  /** Local base shell session kept alive underneath an SSH overlay. */
+  localSessionId?: string;
+  localBaseTitle?: string;
+  localBaseSubtitle?: string;
+  /** "local": tab started as a local terminal; "fallback": lazily created after SSH exit. */
+  localBaseOrigin?: "local" | "fallback";
+  /** SSH session ended; tab shows its local fallback prompt, title stays and status is red. */
+  sshDisconnected?: boolean;
   cols: number;
   rows: number;
 }
