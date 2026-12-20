@@ -228,14 +228,33 @@ export function TerminalPane({
     fitRef.current = fit;
     searchRef.current = search;
 
+    // Coalesce window-drag resize events into one final window_change. Sending a
+    // resize for every drag frame makes bash/readline redraw the prompt repeatedly
+    // and leaves duplicated prompt/input lines in the scrollback.
+    let resizeTimer: number | null = null;
+    let pendingCols = term.cols;
+    let pendingRows = term.rows;
+    let lastSentSize = "";
+    const scheduleRemoteResize = (cols: number, rows: number) => {
+      pendingCols = cols;
+      pendingRows = rows;
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        if (statusRef.current !== "connected") return;
+        const sizeKey = pendingCols + "x" + pendingRows;
+        if (sizeKey === lastSentSize) return;
+        lastSentSize = sizeKey;
+        void backend.resizeSession(tab.sessionId, pendingCols, pendingRows).catch(() => undefined);
+      }, 200);
+    };
+
     // Register before the initial fit so the real measured size reaches the
     // remote PTY; otherwise readline keeps the estimated size and can overwrite
     // the prompt when typing long commands.
     const resizeDisposable = term.onResize((size) => {
       onResizeRef.current(tab.key, size.cols, size.rows);
-      if (statusRef.current === "connected") {
-        void backend.resizeSession(tab.sessionId, size.cols, size.rows).catch(() => undefined);
-      }
+      scheduleRemoteResize(size.cols, size.rows);
     });
 
     try {
@@ -247,6 +266,7 @@ export function TerminalPane({
       // Always push the measured size once, even when it equals xterm's default
       // (80x24) and fit.fit() did not emit onResize.
       onResizeRef.current(tab.key, term.cols, term.rows);
+      lastSentSize = term.cols + "x" + term.rows;
       void backend.resizeSession(tab.sessionId, term.cols, term.rows).catch(() => undefined);
     }
 
@@ -370,6 +390,7 @@ export function TerminalPane({
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (recountTimerRef.current !== null) window.clearTimeout(recountTimerRef.current);
       if (promptScanTimer !== null) window.clearTimeout(promptScanTimer);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       observer.disconnect();
       host.removeEventListener("contextmenu", onContextMenu);
       unregister();
