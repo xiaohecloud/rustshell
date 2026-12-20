@@ -20,6 +20,7 @@ import {
 import type { Backend } from "../lib/backend";
 import type { SessionTab, Settings } from "../types";
 import { terminalThemeFor } from "../lib/themes";
+import { parsePromptCwd } from "../lib/sessionCwd";
 
 interface TerminalPaneProps {
   backend: Backend;
@@ -33,6 +34,8 @@ interface TerminalPaneProps {
   onCloseTab: (key: string) => void;
   onReconnect: (tab: SessionTab) => void;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
+  /** Optional working-directory hint parsed from rendered shell prompts. */
+  onCwdHint?: (sessionId: string, hint: string) => void;
 }
 
 interface MenuState {
@@ -81,6 +84,7 @@ export function TerminalPane({
   onCloseTab,
   onReconnect,
   onNotify,
+  onCwdHint,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -92,6 +96,7 @@ export function TerminalPane({
   const activeRef = useRef(active);
   const statusRef = useRef(tab.status);
   const onNotifyRef = useRef(onNotify);
+  const onCwdHintRef = useRef(onCwdHint);
   const onInputRef = useRef(onInput);
   const onResizeRef = useRef(onResize);
   const fitTimerRef = useRef<number | null>(null);
@@ -111,6 +116,7 @@ export function TerminalPane({
   activeRef.current = active;
   statusRef.current = tab.status;
   onNotifyRef.current = onNotify;
+  onCwdHintRef.current = onCwdHint;
   onInputRef.current = onInput;
   onResizeRef.current = onResize;
   queryRef.current = query;
@@ -244,8 +250,31 @@ export function TerminalPane({
       void backend.resizeSession(tab.sessionId, term.cols, term.rows).catch(() => undefined);
     }
 
+    let promptScanTimer: number | null = null;
+    const scanPrompt = () => {
+      promptScanTimer = null;
+      if (!onCwdHintRef.current) return;
+      try {
+        const buffer = term.buffer.active;
+        const row = Math.min(buffer.length - 1, buffer.baseY + buffer.cursorY);
+        for (let current = row; current >= Math.max(0, row - 6); current -= 1) {
+          const text = buffer.getLine(current)?.translateToString(true) ?? "";
+          if (!text.trim()) continue;
+          const hint = parsePromptCwd(text);
+          if (hint) onCwdHintRef.current(tab.sessionId, hint);
+          break;
+        }
+      } catch {
+        // Best-effort hint; ignore parser/terminal read errors.
+      }
+    };
+
     const unregister = registerTerminalHandler(tab.sessionId, (bytes) => {
       term.write(bytes);
+      if (onCwdHintRef.current) {
+        if (promptScanTimer !== null) window.clearTimeout(promptScanTimer);
+        promptScanTimer = window.setTimeout(scanPrompt, 90);
+      }
       if (searchOpenRef.current && queryRef.current) {
         if (recountTimerRef.current !== null) window.clearTimeout(recountTimerRef.current);
         recountTimerRef.current = window.setTimeout(() => {
@@ -340,6 +369,7 @@ export function TerminalPane({
       if (fitTimerRef.current !== null) window.cancelAnimationFrame(fitTimerRef.current);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (recountTimerRef.current !== null) window.clearTimeout(recountTimerRef.current);
+      if (promptScanTimer !== null) window.clearTimeout(promptScanTimer);
       observer.disconnect();
       host.removeEventListener("contextmenu", onContextMenu);
       unregister();

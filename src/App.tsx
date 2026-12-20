@@ -9,6 +9,7 @@ import {
   buildSshCdCommand,
   createLocalCwdState,
   createSshCwdState,
+  resolveCwdPath,
   type SessionCwd,
 } from "./lib/sessionCwd";
 import type {
@@ -861,6 +862,21 @@ export function App({ backend }: { backend: Backend }) {
       }
     }
     commandLineRef.current.set(sessionId, buffer);
+  };
+
+  const handleCwdHint = (sessionId: string, hint: string) => {
+    const state = sessionCwdRef.current.get(sessionId);
+    if (!state) return;
+    let expanded = hint;
+    if (hint === "~") expanded = state.home;
+    else if (hint.startsWith("~/") || hint.startsWith("~\\")) {
+      expanded = state.home.replace(/[\\/]+$/, "") + hint.slice(1);
+    }
+    const resolved = resolveCwdPath(state, expanded);
+    if (!resolved || resolved === state.cwd) return;
+    state.prev = state.cwd;
+    state.cwd = resolved;
+    setCwdRevision((version) => version + 1);
   };
 
   const addTab = (
@@ -2219,6 +2235,7 @@ export function App({ backend }: { backend: Backend }) {
                           onCloseTab={requestCloseTab}
                           onReconnect={handleReconnect}
                           onNotify={notify}
+                          onCwdHint={handleCwdHint}
                         />
                       );
                     }
@@ -2248,6 +2265,7 @@ export function App({ backend }: { backend: Backend }) {
                           onCloseTab={requestCloseTab}
                           onReconnect={handleReconnect}
                           onNotify={notify}
+                          onCwdHint={handleCwdHint}
                         />
                         {tab.kind === "ssh" && (
                           <TerminalPane
@@ -2262,6 +2280,7 @@ export function App({ backend }: { backend: Backend }) {
                             onCloseTab={requestCloseTab}
                             onReconnect={handleReconnect}
                             onNotify={notify}
+                            onCwdHint={handleCwdHint}
                           />
                         )}
                       </Fragment>

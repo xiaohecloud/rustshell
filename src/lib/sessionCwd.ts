@@ -164,3 +164,19 @@ export function buildLocalCdCommand(program: string | undefined, cwd: string | u
   }
   return "cd -- " + shellQuote(cwd);
 }
+
+/** Extracts a working-directory hint from a rendered shell prompt line. */
+export function parsePromptCwd(line: string): string | null {
+  const text = line.replace(/\s+$/, "").trim();
+  if (!text) return null;
+  // user@host:/path#  |  user@host:~/sub$  |  user@host:~#
+  let match = text.match(/^[^\s@]+@[^:\s]+:(\/[^\s]*|~[^\s]*)[#$%]$/);
+  if (match) return match[1];
+  // [user@host /path]#  |  [user@host ~/sub]$
+  match = text.match(/^\[[^\]]*@[^\]]*?\s+([^\s\]]+)\][#$%]$/);
+  if (match) return match[1];
+  // PowerShell: PS C:\path>   CMD: C:\path>
+  match = text.match(/^(?:PS\s+)?([A-Za-z]:\\[^\s>]*?)>$/i);
+  if (match) return match[1];
+  return null;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCwdFromCommand,
+  parsePromptCwd,
   applyRemoteHome,
   buildLocalCdCommand,
   buildSshCdCommand,
@@ -62,5 +63,17 @@ describe("session current-directory tracking", () => {
     expect(buildLocalCdCommand("cmd.exe", "D:\\work", "windows")).toBe('cd /d "D:\\work"');
     expect(buildLocalCdCommand("bash.exe", "C:\\Users\\demo", "windows")).toBe('cd -- "$(cygpath -u \'C:\\Users\\demo\')"');
     expect(toMsysPath("C:\\Users\\demo")).toBe("/c/Users/demo");
+  });
+
+  it("extracts cwd hints from rendered shell prompts", () => {
+    expect(parsePromptCwd("root@ipmi-fd1526f4f4a3-5fea:/data/iso# ")).toBe("/data/iso");
+    expect(parsePromptCwd("hly@host:~/work$ ")).toBe("~/work");
+    expect(parsePromptCwd("root@host:~# ")).toBe("~");
+    expect(parsePromptCwd("[root@host /var/log]# ")).toBe("/var/log");
+    expect(parsePromptCwd("PS C:\\Windows> ")).toBe("C:\\Windows");
+    expect(parsePromptCwd("C:\\Users\\demo> ")).toBe("C:\\Users\\demo");
+    // Prompt text followed by a typed command must not be treated as a prompt.
+    expect(parsePromptCwd("root@host:/data# echo root@x:/fake#")).toBeNull();
+    expect(parsePromptCwd("some ordinary output")).toBeNull();
   });
 });
