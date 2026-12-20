@@ -222,10 +222,26 @@ export function TerminalPane({
     fitRef.current = fit;
     searchRef.current = search;
 
+    // Register before the initial fit so the real measured size reaches the
+    // remote PTY; otherwise readline keeps the estimated size and can overwrite
+    // the prompt when typing long commands.
+    const resizeDisposable = term.onResize((size) => {
+      onResizeRef.current(tab.key, size.cols, size.rows);
+      if (statusRef.current === "connected") {
+        void backend.resizeSession(tab.sessionId, size.cols, size.rows).catch(() => undefined);
+      }
+    });
+
     try {
       fit.fit();
     } catch {
       // ignore initial measurement errors
+    }
+    if (statusRef.current === "connected") {
+      // Always push the measured size once, even when it equals xterm's default
+      // (80x24) and fit.fit() did not emit onResize.
+      onResizeRef.current(tab.key, term.cols, term.rows);
+      void backend.resizeSession(tab.sessionId, term.cols, term.rows).catch(() => undefined);
     }
 
     const unregister = registerTerminalHandler(tab.sessionId, (bytes) => {
@@ -249,13 +265,6 @@ export function TerminalPane({
           inputErrorRef.current = false;
         }, 2500);
       });
-    });
-
-    const resizeDisposable = term.onResize((size) => {
-      onResizeRef.current(tab.key, size.cols, size.rows);
-      if (statusRef.current === "connected") {
-        void backend.resizeSession(tab.sessionId, size.cols, size.rows).catch(() => undefined);
-      }
     });
 
     const selectionDisposable = term.onSelectionChange(() => {
