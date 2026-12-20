@@ -37,8 +37,20 @@ const CodeEditorDialog = lazy(() => import("./CodeEditorDialog").then((module) =
 interface SftpPanelProps {
   backend: Backend;
   tab?: SessionTab;
+  /** Current directory of the active SSH shell, used by the follow-terminal toggle. */
+  currentCwd?: string | null;
   onClose: () => void;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
+}
+
+const FOLLOW_CWD_KEY = "rustshell.sftp.followCwd.v1";
+
+function loadFollowCwd(): boolean {
+  try {
+    return localStorage.getItem(FOLLOW_CWD_KEY) !== "0";
+  } catch {
+    return true;
+  }
 }
 
 interface ConfirmState {
@@ -91,7 +103,7 @@ function validateName(value: string): string | null {
   return null;
 }
 
-export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
+export function SftpPanel({ backend, tab, currentCwd, onClose, onNotify }: SftpPanelProps) {
   const sessionId = tab?.sessionId;
   const eligible = Boolean(tab && tab.kind === "ssh" && tab.status === "connected" && sessionId);
 
@@ -105,12 +117,26 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [editorFile, setEditorFile] = useState<SftpTextFile | null>(null);
+  const [followCwd, setFollowCwd] = useState<boolean>(loadFollowCwd);
 
   const requestSeq = useRef(0);
   const listingRef = useRef<SftpListing | null>(null);
   const busyRef = useRef(false);
   const promptSeq = useRef(0);
+  const lastRequestedPathRef = useRef<string | null>(null);
+  const followCwdRef = useRef(followCwd);
+  const currentCwdRef = useRef(currentCwd);
   listingRef.current = listing;
+  followCwdRef.current = followCwd;
+  currentCwdRef.current = currentCwd;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FOLLOW_CWD_KEY, followCwd ? "1" : "0");
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }, [followCwd]);
 
   const notifyError = useCallback((err: unknown) => {
     onNotify("error", asBackendError(err).message);
@@ -119,6 +145,7 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
   const loadPath = useCallback(
     async (target: string, options?: { silentError?: boolean }) => {
       if (!eligible || !sessionId) return;
+      lastRequestedPathRef.current = target;
       const seq = ++requestSeq.current;
       setLoading(true);
       setError(null);
@@ -139,7 +166,10 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
           setListing(null);
         }
       } finally {
-        if (seq === requestSeq.current) setLoading(false);
+        if (seq === requestSeq.current) {
+          setLoading(false);
+          lastRequestedPathRef.current = null;
+        }
       }
     },
     [backend, eligible, onNotify, sessionId],
@@ -153,7 +183,8 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
     setPathInput("");
     if (eligible) {
       setLoading(true);
-      void loadPath(".");
+      const initial = followCwdRef.current && currentCwdRef.current?.trim() ? currentCwdRef.current.trim() : ".";
+      void loadPath(initial);
     } else {
       setLoading(false);
     }
@@ -161,6 +192,16 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
       requestSeq.current += 1;
     };
   }, [eligible, loadPath]);
+
+  // Follow the active SSH terminal's current directory when the toggle is on.
+  useEffect(() => {
+    if (!eligible || !sessionId || !followCwd) return;
+    const target = currentCwd?.trim();
+    if (!target) return;
+    if (listingRef.current?.path === target) return;
+    if (lastRequestedPathRef.current === target) return;
+    void loadPath(target, { silentError: true });
+  }, [currentCwd, eligible, followCwd, loadPath, sessionId]);
 
   const currentPath = listing?.path ?? "";
   const busy = loading || Boolean(busyLabel);
@@ -526,6 +567,18 @@ export function SftpPanel({ backend, tab, onClose, onNotify }: SftpPanelProps) {
             <button className="sftp-tool" onClick={startNewFolder} disabled={busy || !listing} title="在当前目录新建文件夹">
               <FolderPlus size={14} /> 新建文件夹
             </button>
+            <label className="sftp-follow" title="打开后，终端里 cd 到其他目录时右侧 SFTP 自动跟随到该目录">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={followCwd}
+                aria-checked={followCwd}
+                aria-label="跟随终端目录"
+                onChange={(event) => setFollowCwd(event.target.checked)}
+              />
+              <span className="sftp-follow-track"><span className="sftp-follow-thumb" /></span>
+              <span className="sftp-follow-label">跟随终端目录</span>
+            </label>
           </div>
 
           {(loading || busyLabel) && <div className="sftp-progress"><span /></div>}

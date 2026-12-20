@@ -443,6 +443,7 @@ export function App({ backend }: { backend: Backend }) {
   const [connectingLabel, setConnectingLabel] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [bannerClosed, setBannerClosed] = useState(false);
+  const [, setCwdRevision] = useState(0);
 
   const dialogSeq = useRef(0);
   const connectingRef = useRef(false);
@@ -478,6 +479,10 @@ export function App({ backend }: { backend: Backend }) {
   uiRef.current = { sidebarOpen, sftpOpen, snippetsOpen };
 
   const activeTab = tabs.find((t) => t.key === activeKey) ?? undefined;
+  const activeSshCwd =
+    activeTab && activeTab.kind === "ssh" && activeTab.status === "connected"
+      ? sessionCwdRef.current.get(activeTab.sessionId)?.cwd ?? null
+      : null;
   const connectedProfileIds = new Set(tabs.filter((t) => t.status === "connected" && t.profileId).map((t) => t.profileId as string));
   const modalBlocking = Boolean(dialog || settingsOpen || snippetDialogOpen || confirmState || secretPrompt || hostKeyPrompt || manualAuth);
 
@@ -813,6 +818,7 @@ export function App({ backend }: { backend: Backend }) {
         state.pinned = true;
       }
       sessionCwdRef.current.set(sessionId, state);
+      setCwdRevision((version) => version + 1);
       return;
     }
     const state = createSshCwdState(username);
@@ -821,10 +827,14 @@ export function App({ backend }: { backend: Backend }) {
       state.pinned = true;
     }
     sessionCwdRef.current.set(sessionId, state);
+    setCwdRevision((version) => version + 1);
     void backend.getSshHomeDir(sessionId)
       .then((home) => {
         const current = sessionCwdRef.current.get(sessionId);
-        if (current) applyRemoteHome(current, home);
+        if (current) {
+          applyRemoteHome(current, home);
+          setCwdRevision((version) => version + 1);
+        }
       })
       .catch(() => undefined);
   };
@@ -839,7 +849,9 @@ export function App({ backend }: { backend: Backend }) {
       if (ch === "\r" || ch === "\n") {
         const line = buffer.trim();
         buffer = "";
-        if (line) applyCwdFromCommand(cwdState, line);
+        if (line && applyCwdFromCommand(cwdState, line)) {
+          setCwdRevision((version) => version + 1);
+        }
       } else if (ch === "\x7f" || ch === "\b") {
         buffer = buffer.slice(0, -1);
       } else if (ch === "\x03" || ch === "\x15" || ch === "\t") {
@@ -2273,6 +2285,7 @@ export function App({ backend }: { backend: Backend }) {
                 key={activeTab?.sessionId ?? "no-session"}
                 backend={backend}
                 tab={activeTab}
+                currentCwd={activeSshCwd}
                 onClose={() => setSftpOpen(false)}
                 onNotify={notify}
               />

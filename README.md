@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.6.2-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.7.0-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -26,6 +26,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 - **本地终端**：基于 portable-pty / ConPTY。Windows 自动探测 PowerShell 7、Windows PowerShell、CMD、Git Bash；Linux / macOS 回退到 `$SHELL` / bash / zsh / sh。
 - **SFTP 文件管理**：与终端并排的右侧面板。
   - 浏览目录、路径跳转、上一级、回到主目录。
+  - **跟随终端目录**：工具栏“新建文件夹”右侧有开关（默认开启，状态保存在本机）；开启后终端里 `cd` 到某个目录，右侧 SFTP 自动切换到同一目录；关闭后 SFTP 不再自动跳转，重新开启会立即回到终端当前目录。
   - 上传多个文件、递归上传文件夹。
   - 下载文件、递归下载文件夹。
   - 新建空文本文件、新建文件夹、重命名、递归删除（带确认）。
@@ -236,6 +237,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 - 双击文件夹进入，双击文本文件直接打开内置编辑器；行内下载按钮可下载任意文件（双击已知二进制类型文件也走下载），行内按钮还可重命名、删除。
 - “上传文件”可多选；“上传文件夹”会递归创建远程目录并上传其中文件（跳过本地符号链接）。
 - “新建文件”输入名称即可在当前目录创建一个空文本文件，创建后自动选中，双击可立即编辑；同名文件或文件夹已存在时会提示错误且不会覆盖。旁边的“新建文件夹”用于创建目录。
+- “新建文件夹”右侧的 **“跟随终端目录”** 开关：默认开启并记住上次状态；开启时终端 `cd`（`chdir` / `Set-Location` 同样支持）后右侧 SFTP 自动跳到该目录并刷新文件列表；关闭后终端切换目录不影响 SFTP 当前路径，重新打开开关会立刻跳到终端当前目录。当前目录跟踪方式与双击标签复制会话相同（基于输入的 cd 命令及 SSH 的 `$HOME`；脚本/子 shell 内改变目录不会被跟踪）。
 - 删除文件夹会递归删除其中所有内容，操作前有确认对话框。
 - **双击编辑远程文本文件**：编辑器以居中的大窗口打开，顶部工具栏可切换语言模式、换行符（LF / CRLF / CR）、自动换行、跳转行，并显示文件编码；底部状态栏显示光标行列、总行数、保存状态与文件大小。修改后按 Ctrl+S 会立即写回远程服务器并刷新文件列表，标题旁的圆点与状态栏提示未保存状态；关闭有未保存修改的文件时会确认“放弃未保存的修改？”。文件内容按原编码与原换行符保存（UTF-8 BOM 与 CRLF 实测保持不变），权限保持不变。编辑器读取上限 2 MB，二进制或非 UTF-8/UTF-16 文件会提示并可用行内下载按钮下载。
 - **SFTP 子系统未启用时**：RustShell 会自动切换到 SSH exec 兼容模式，尝试用 `sh -c` 在常见路径（`/usr/lib/openssh/sftp-server`、`/usr/libexec/openssh/sftp-server`、`/usr/lib/ssh/sftp-server`、`/usr/lib/sftp-server`、`/usr/local/libexec/...` 等）或 `sftp-server` / Windows `sftp-server.exe` 中找到并启动 OpenSSH SFTP 服务器；成功后面板标题显示“兼容模式”，浏览、上传、下载、重命名、删除等操作保持完整。若找不到 `sftp-server`，请让服务器管理员在 `sshd_config` 中启用 `Subsystem sftp` 或安装 `openssh-sftp-server`，面板会给出对应错误提示。
