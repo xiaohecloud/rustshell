@@ -21,6 +21,7 @@ import type { Backend } from "../lib/backend";
 import type { SessionTab, Settings } from "../types";
 import { terminalThemeFor } from "../lib/themes";
 import { parsePromptCwd } from "../lib/sessionCwd";
+import { extractTabbedSelection } from "../lib/terminalCopy";
 
 interface TerminalPaneProps {
   backend: Backend;
@@ -141,16 +142,37 @@ export function TerminalPane({
   const copySelection = useCallback(async () => {
     const term = termRef.current;
     if (!term) return;
-    const selection = term.getSelection();
-    if (!selection) return;
+    const plain = term.getSelection();
+    if (!plain) return;
+    let selection = plain;
+    try {
+      const pos = term.getSelectionPosition();
+      if (pos) {
+        const tabbed = extractTabbedSelection(
+          (y) => term.buffer.active.getLine(y),
+          { start: { x: pos.start.x, y: pos.start.y }, end: { x: pos.end.x, y: pos.end.y } },
+          plain,
+        );
+        if (tabbed !== null) selection = tabbed;
+      }
+    } catch {
+      // Fall back to xterm's plain selection text.
+    }
     await backend.writeClipboard(selection);
   }, [backend]);
 
   const pasteClipboard = useCallback(async () => {
     const term = termRef.current;
     if (!term || statusRef.current !== "connected") return;
-    const text = await backend.readClipboard();
+    let text = await backend.readClipboard();
     if (text) {
+      // Without bracketed paste, bash/readline treats a pasted tab as a
+      // completion key and can swallow the separator between spreadsheet cells.
+      // Single-line tab-separated clipboard content is safer as spaces in that
+      // mode; bracketed-paste-capable shells keep the exact clipboard text.
+      if (!term.modes.bracketedPasteMode && text.includes("\t") && !/[\r\n]/.test(text)) {
+        text = text.replace(/\t/g, " ");
+      }
       term.paste(text);
     } else {
       onNotifyRef.current("info", "剪贴板为空，或当前环境不允许读取剪贴板");
