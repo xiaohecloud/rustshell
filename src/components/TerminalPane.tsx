@@ -21,7 +21,7 @@ import type { Backend } from "../lib/backend";
 import type { SessionTab, Settings } from "../types";
 import { terminalThemeFor } from "../lib/themes";
 import { parsePromptCwd } from "../lib/sessionCwd";
-import { extractTabbedSelection } from "../lib/terminalCopy";
+import { extractTabbedSelection, restoreTabsFromRawLines } from "../lib/terminalCopy";
 
 interface TerminalPaneProps {
   backend: Backend;
@@ -96,6 +96,7 @@ export function TerminalPane({
   const settingsRef = useRef(settings);
   const activeRef = useRef(active);
   const statusRef = useRef(tab.status);
+  const rawLogRef = useRef<{ lines: string[]; partial: string }>({ lines: [], partial: "" });
   const onNotifyRef = useRef(onNotify);
   const onCwdHintRef = useRef(onCwdHint);
   const onInputRef = useRef(onInput);
@@ -158,6 +159,9 @@ export function TerminalPane({
     } catch {
       // Fall back to xterm's plain selection text.
     }
+    // Prefer the exact raw PTY lines (tabs and spaces preserved) when a selected
+    // logical line matches recent output; this also survives wrapping/reflow.
+    selection = restoreTabsFromRawLines(plain, rawLogRef.current.lines, selection);
     await backend.writeClipboard(selection);
   }, [backend]);
 
@@ -292,6 +296,7 @@ export function TerminalPane({
       void backend.resizeSession(tab.sessionId, term.cols, term.rows).catch(() => undefined);
     }
 
+    rawLogRef.current = { lines: [], partial: "" };
     let promptScanTimer: number | null = null;
     const scanPrompt = () => {
       promptScanTimer = null;
@@ -311,7 +316,18 @@ export function TerminalPane({
       }
     };
 
+    const rawDecoder = new TextDecoder("utf-8");
     const unregister = registerTerminalHandler(tab.sessionId, (bytes) => {
+      const rawLog = rawLogRef.current;
+      rawLog.partial += rawDecoder.decode(bytes, { stream: true });
+      let newlineIndex = rawLog.partial.indexOf("\n");
+      while (newlineIndex >= 0) {
+        rawLog.lines.push(rawLog.partial.slice(0, newlineIndex).replace(/\r+$/, ""));
+        rawLog.partial = rawLog.partial.slice(newlineIndex + 1);
+        newlineIndex = rawLog.partial.indexOf("\n");
+      }
+      if (rawLog.lines.length > 4000) rawLog.lines.splice(0, rawLog.lines.length - 4000);
+      if (rawLog.partial.length > 200000) rawLog.partial = rawLog.partial.slice(-200000);
       term.write(bytes);
       if (onCwdHintRef.current) {
         if (promptScanTimer !== null) window.clearTimeout(promptScanTimer);

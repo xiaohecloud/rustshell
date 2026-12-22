@@ -35,9 +35,29 @@ function trimmedLength(line: CopyLine): number {
   return limit;
 }
 
-function segmentText(line: CopyLine, startCol: number, endCol: number | undefined, restoreTabs: boolean): string {
+function previousCellWidth(line: CopyLine, col: number): number {
+  let index = col - 1;
+  while (index >= 0) {
+    const cell = line.getCell(index);
+    if (!cell) return 0;
+    if (cell.getWidth() === 0) {
+      index -= 1;
+      continue;
+    }
+    return cell.getWidth();
+  }
+  return 0;
+}
+
+function segmentText(
+  line: CopyLine,
+  startCol: number,
+  endCol: number | undefined,
+  restoreTabs: boolean,
+  wrappedTail: boolean,
+): string {
   const rawEnd = endCol === undefined ? line.length : Math.min(endCol, line.length);
-  const limit = Math.min(rawEnd, trimmedLength(line));
+  const limit = restoreTabs && wrappedTail ? rawEnd : Math.min(rawEnd, trimmedLength(line));
   let result = "";
   let col = startCol;
   while (col < limit) {
@@ -62,15 +82,28 @@ function segmentText(line: CopyLine, startCol: number, endCol: number | undefine
         runEnd += 1;
       }
       if (restoreTabs) {
-        let pos = col;
-        while (pos < runEnd) {
-          const nextStop = (Math.floor(pos / 8) + 1) * 8;
-          if (nextStop <= runEnd) {
-            result += "\t";
-            pos = nextStop;
-          } else {
-            result += " ".repeat(runEnd - pos);
-            pos = runEnd;
+        if (wrappedTail && runEnd === limit && limit === line.length) {
+          // Empty cells at the end of a wrapped row usually come from tabs/cursor
+          // movement. A single leftover cell after a double-width glyph is just
+          // wrap padding though, not a column separator.
+          if (!(runEnd - col === 1 && previousCellWidth(line, col) === 2)) {
+            result += "\t".repeat(Math.max(1, Math.ceil((runEnd - col) / 8)));
+          }
+        } else if (wrappedTail && runEnd === line.length - 1) {
+          // A tab that jumps to the last column leaves a gap immediately before
+          // content at cols - 1; the next character wraps after that column.
+          result += "\t";
+        } else {
+          let pos = col;
+          while (pos < runEnd) {
+            const nextStop = (Math.floor(pos / 8) + 1) * 8;
+            if (nextStop <= runEnd) {
+              result += "\t";
+              pos = nextStop;
+            } else {
+              result += " ".repeat(runEnd - pos);
+              pos = runEnd;
+            }
           }
         }
       } else {
@@ -110,18 +143,20 @@ export function extractTabbedSelection(
     const result: string[] = [];
     const firstLine = getLine(start.y);
     if (!firstLine) return "";
-    result.push(segmentText(firstLine, start.x, start.y === end.y ? end.x : undefined, restoreTabs));
+    const firstWrappedTail = start.y !== end.y && Boolean(getLine(start.y + 1)?.isWrapped);
+    result.push(segmentText(firstLine, start.x, start.y === end.y ? end.x : undefined, restoreTabs, firstWrappedTail));
     for (let row = start.y + 1; row <= end.y - 1; row += 1) {
       const line = getLine(row);
       if (!line) continue;
-      const text = segmentText(line, 0, undefined, restoreTabs);
+      const wrappedTail = Boolean(getLine(row + 1)?.isWrapped);
+      const text = segmentText(line, 0, undefined, restoreTabs, wrappedTail);
       if (line.isWrapped && result.length > 0) result[result.length - 1] += text;
       else result.push(text);
     }
     if (start.y !== end.y) {
       const lastLine = getLine(end.y);
       if (lastLine) {
-        const text = segmentText(lastLine, 0, end.x, restoreTabs);
+        const text = segmentText(lastLine, 0, end.x, restoreTabs, false);
         if (lastLine.isWrapped && result.length > 0) result[result.length - 1] += text;
         else result.push(text);
       }
@@ -135,4 +170,42 @@ export function extractTabbedSelection(
   } catch {
     return null;
   }
+}
+
+const ANSI_PATTERN = /[\u001B\u009B][[\]()#;?]*(?:(?:(?:[a-zA-Z\d]*(?:;[-a-zA-Z\d/#&.:=?%@~_]+)*)?\u0007)|(?:(?:\d{1,4}(?:[;:]\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g;
+
+export function stripTerminalFormatting(text: string): string {
+  return text
+    .replace(ANSI_PATTERN, "")
+    .replace(/\r/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
+function nonWhitespaceSignature(text: string): string {
+  return stripTerminalFormatting(text).replace(/\s+/g, "");
+}
+
+/**
+ * Restores exact tabs/spaces on selected logical lines by matching them against
+ * raw output lines captured from the PTY. This works even after xterm reflowed
+ * wrapped rows on resize, where cell positions no longer align to tab stops.
+ * Lines without a match keep the cell-based fallback text.
+ */
+export function restoreTabsFromRawLines(selectedText: string, rawLines: string[], fallbackText?: string): string {
+  const eol = selectedText.includes("\r\n") ? "\r\n" : "\n";
+  const selectedLines = selectedText.split(/\r?\n/);
+  const fallbackLines = fallbackText !== undefined ? fallbackText.split(/\r?\n/) : null;
+  const usableFallback = fallbackLines && fallbackLines.length === selectedLines.length ? fallbackLines : null;
+  const signatures = rawLines.map((line) => nonWhitespaceSignature(line));
+  const cleanedRaw = rawLines.map((line) => stripTerminalFormatting(line).replace(/\s+$/, ""));
+  const result = selectedLines.map((line, index) => {
+    const signature = nonWhitespaceSignature(line);
+    if (signature) {
+      for (let i = signatures.length - 1; i >= 0; i -= 1) {
+        if (signatures[i] === signature) return cleanedRaw[i];
+      }
+    }
+    return usableFallback ? usableFallback[index] : line;
+  });
+  return result.join(eol);
 }

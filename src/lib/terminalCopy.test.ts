@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractTabbedSelection, type CopyCell, type CopyLine } from "./terminalCopy";
+import { extractTabbedSelection, restoreTabsFromRawLines, type CopyCell, type CopyLine } from "./terminalCopy";
 
 type FakeCell = { code: number; chars: string; width: number };
 
@@ -131,5 +131,31 @@ describe("terminal copy tab restoration", () => {
         "different",
       ),
     ).toBeNull();
+  });
+
+  it("restores exact tabs from raw output lines even after reflow", () => {
+    const raw = [
+      "root@host:/# clear",
+      "Ubuntu\tipmi-9fcced011031-c3c4\tDell\tDJB2BC2",
+    ];
+    // xterm merges wrapped physical rows into one logical line in getSelection().
+    const selected = "Ubuntu  ipmi-9fcced011031-c3c4  Dell   DJB2BC2";
+    const fallback = "Ubuntu\tipmi-9fcced011031-c3c4\tDell\tDJB2BC2";
+    expect(restoreTabsFromRawLines(selected, raw, fallback)).toBe(
+      "Ubuntu\tipmi-9fcced011031-c3c4\tDell\tDJB2BC2",
+    );
+  });
+
+  it("matches multi-line selections, strips ANSI codes, and keeps unmatched lines", () => {
+    const raw = [
+      "\u001b[32mUbuntu\tipmi-9fcced011031-c3c4\tDell\u001b[0m",
+      "not selected output",
+    ];
+    const selected = "Ubuntu  ipmi-9fcced011031-c3c4  Dell\nplain fallback";
+    expect(restoreTabsFromRawLines(selected, raw, "Ubuntu\tipmi-9fcced011031-c3c4\tDell\ncell fallback")).toBe(
+      "Ubuntu\tipmi-9fcced011031-c3c4\tDell\ncell fallback",
+    );
+    // A partial selection must not be replaced by a longer raw line.
+    expect(restoreTabsFromRawLines("Ubuntu  ipmi-9fcced011031-c3c4", raw, "x")).toBe("x");
   });
 });
