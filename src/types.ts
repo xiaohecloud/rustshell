@@ -9,7 +9,8 @@ export type ThemeId =
   | "dracula"
   | "gruvbox"
   | "one-dark"
-  | "solarized-light";
+  | "solarized-light"
+  | "seasalt-dawn";
 export type ThemeMode = ThemeId;
 
 export interface LocalShell {

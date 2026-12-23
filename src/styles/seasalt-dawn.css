@@ -1,0 +1,333 @@
+/* Seasalt Dawn (海盐晨光) — theme-scoped refinements only.
+   Warm paper surfaces + deep sea teal + terracotta accents.
+   Every selector is restricted to :root[data-theme="seasalt-dawn"] so the
+   existing nine themes keep their original appearance. */
+
+/* ---------- Shared controls: warm readable boundaries and focus ---------- */
+:root[data-theme="seasalt-dawn"] ::-webkit-scrollbar-thumb {
+  background: rgba(112, 96, 70, 0.28);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+:root[data-theme="seasalt-dawn"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(112, 96, 70, 0.46);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+:root[data-theme="seasalt-dawn"] .input,
+:root[data-theme="seasalt-dawn"] .select,
+:root[data-theme="seasalt-dawn"] .textarea,
+:root[data-theme="seasalt-dawn"] .quick-connect,
+:root[data-theme="seasalt-dawn"] .sidebar-search,
+:root[data-theme="seasalt-dawn"] .segmented,
+:root[data-theme="seasalt-dawn"] .sftp-path-input,
+:root[data-theme="seasalt-dawn"] .sftp-follow-track,
+:root[data-theme="seasalt-dawn"] .editor-toolbar-field select,
+:root[data-theme="seasalt-dawn"] .editor-goto input {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .input:hover,
+:root[data-theme="seasalt-dawn"] .select:hover,
+:root[data-theme="seasalt-dawn"] .textarea:hover,
+:root[data-theme="seasalt-dawn"] .sftp-path-input:hover:not(:disabled),
+:root[data-theme="seasalt-dawn"] .editor-toolbar-field select:hover,
+:root[data-theme="seasalt-dawn"] .editor-goto input:hover {
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .input:focus,
+:root[data-theme="seasalt-dawn"] .select:focus,
+:root[data-theme="seasalt-dawn"] .textarea:focus,
+:root[data-theme="seasalt-dawn"] .sftp-path-input:focus,
+:root[data-theme="seasalt-dawn"] .editor-toolbar-field select:focus,
+:root[data-theme="seasalt-dawn"] .editor-goto input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+:root[data-theme="seasalt-dawn"] .btn-primary {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+:root[data-theme="seasalt-dawn"] .btn-secondary {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .btn-danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .btn-danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--accent-contrast);
+}
+:root[data-theme="seasalt-dawn"] .btn-danger-solid {
+  background: var(--danger);
+  color: var(--accent-contrast);
+  border-color: color-mix(in srgb, var(--accent-contrast) 30%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .btn-danger-solid:hover:not(:disabled) {
+  background: #87301f;
+}
+:root[data-theme="seasalt-dawn"] .checkbox input {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+:root[data-theme="seasalt-dawn"] .checkbox input::before {
+  border-left-color: var(--accent-contrast);
+  border-bottom-color: var(--accent-contrast);
+}
+:root[data-theme="seasalt-dawn"] .checkbox input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] button:disabled {
+  opacity: 1;
+  color: var(--text-muted);
+}
+:root[data-theme="seasalt-dawn"] .btn:disabled {
+  opacity: 1;
+  background: var(--bg-input);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+:root[data-theme="seasalt-dawn"] .input:disabled,
+:root[data-theme="seasalt-dawn"] .textarea:disabled,
+:root[data-theme="seasalt-dawn"] .select:disabled,
+:root[data-theme="seasalt-dawn"] .sftp-tool:disabled,
+:root[data-theme="seasalt-dawn"] .sftp-path-input:disabled {
+  opacity: 1;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border-color: var(--border);
+}
+:root[data-theme="seasalt-dawn"] .defaults-config-row.is-muted .defaults-config-main {
+  opacity: 1;
+  color: var(--text-muted);
+}
+:root[data-theme="seasalt-dawn"] .switch input:disabled + .switch-slider {
+  opacity: 1;
+  background: var(--border);
+  border: 1px solid var(--border-strong);
+}
+
+/* ---------- Welcome / splash / brand: paper, no cool glow or grid ---------- */
+:root[data-theme="seasalt-dawn"] .splash {
+  background: var(--bg-app);
+}
+:root[data-theme="seasalt-dawn"] .splash-mark {
+  filter: drop-shadow(0 8px 18px rgba(85, 62, 36, 0.16));
+}
+:root[data-theme="seasalt-dawn"] .brand > svg {
+  filter: drop-shadow(0 3px 8px rgba(85, 62, 36, 0.12));
+}
+:root[data-theme="seasalt-dawn"] .splash-error-text {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+/* Recolor the existing inline SVG logo in this theme only (no markup changes). */
+:root[data-theme="seasalt-dawn"] .brand > svg rect:first-of-type,
+:root[data-theme="seasalt-dawn"] .splash-mark > svg rect:first-of-type {
+  fill: #174a49;
+  stroke: rgba(251, 247, 238, 0.34);
+}
+:root[data-theme="seasalt-dawn"] .brand > svg path,
+:root[data-theme="seasalt-dawn"] .splash-mark > svg path {
+  stroke: #f6ead5;
+}
+:root[data-theme="seasalt-dawn"] .brand > svg rect:not(:first-of-type),
+:root[data-theme="seasalt-dawn"] .splash-mark > svg rect:not(:first-of-type) {
+  fill: #fbf7ee;
+}
+:root[data-theme="seasalt-dawn"] .brand > svg circle,
+:root[data-theme="seasalt-dawn"] .splash-mark > svg circle {
+  fill: #d59a5e;
+}
+:root[data-theme="seasalt-dawn"] .welcome {
+  background: var(--bg-terminal);
+}
+:root[data-theme="seasalt-dawn"] .welcome-grid-bg,
+:root[data-theme="seasalt-dawn"] .welcome-glow {
+  display: none;
+}
+:root[data-theme="seasalt-dawn"] .welcome-brand {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--accent);
+  -webkit-text-fill-color: currentColor;
+}
+:root[data-theme="seasalt-dawn"] .welcome-card {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+:root[data-theme="seasalt-dawn"] .welcome-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 12px 28px rgba(78, 60, 36, 0.14);
+}
+:root[data-theme="seasalt-dawn"] .welcome-card-primary {
+  background: var(--bg-elevated);
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .welcome-card-primary:hover {
+  border-color: var(--accent-strong);
+  box-shadow: 0 12px 28px rgba(78, 60, 36, 0.16);
+}
+:root[data-theme="seasalt-dawn"] .welcome-card-icon {
+  background: #a44d2c;
+  color: #fbf7ee;
+  border: 1px solid #8d3e22;
+  box-shadow: 0 4px 10px rgba(110, 60, 32, 0.18);
+}
+:root[data-theme="seasalt-dawn"] .welcome-card-icon-alt {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 38%, transparent);
+  box-shadow: none;
+}
+
+/* ---------- Active tab / sidebar / SFTP progress and selection ---------- */
+:root[data-theme="seasalt-dawn"] .tab.is-active {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .tab.is-active::before {
+  background: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .session-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .preview-banner-close:hover {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+:root[data-theme="seasalt-dawn"] .sftp-progress {
+  background: rgba(30, 103, 100, 0.10);
+}
+:root[data-theme="seasalt-dawn"] .sftp-progress span {
+  background: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .sftp-row.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* ---------- Overlays / settings / sync states ---------- */
+:root[data-theme="seasalt-dawn"] .segmented button.is-active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .form-error-banner {
+  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .callout-info {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .callout-danger {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .toast-success {
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .toast-error {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .theme-card {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .theme-card:hover {
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .theme-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+:root[data-theme="seasalt-dawn"] .settings-preview {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .settings-preview-term {
+  border-color: var(--border-strong) !important;
+}
+:root[data-theme="seasalt-dawn"] .defaults-summary.is-ready {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .conn-defaults-hint {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .defaults-config-row {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .defaults-config-row:hover {
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .defaults-config-row.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+:root[data-theme="seasalt-dawn"] .switch-slider {
+  border: 1px solid var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .switch-slider::before {
+  background: var(--accent-contrast);
+  box-shadow: 0 1px 4px rgba(62, 45, 26, 0.28);
+}
+:root[data-theme="seasalt-dawn"] .sync-banner.is-active {
+  background: var(--accent-soft);
+}
+:root[data-theme="seasalt-dawn"] .tab-sync-btn.is-active {
+  border-color: var(--accent);
+}
+:root[data-theme="seasalt-dawn"] .tab-sync-count {
+  color: var(--accent-contrast);
+}
+:root[data-theme="seasalt-dawn"] .tab-sync-btn.is-armed {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+}
+:root[data-theme="seasalt-dawn"] .tab-sync-btn.is-armed .tab-sync-count {
+  background: var(--warning);
+  color: var(--accent-contrast);
+}
+:root[data-theme="seasalt-dawn"] .sync-tab-row {
+  border-color: var(--border-strong);
+}
+:root[data-theme="seasalt-dawn"] .sync-tab-row.is-checked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+:root[data-theme="seasalt-dawn"] .sync-warning,
+:root[data-theme="seasalt-dawn"] .sync-hint-warn {
+  color: var(--warning);
+}
+
+/* ---------- Remote editor: warm light syntax palette ---------- */
+:root[data-theme="seasalt-dawn"] .editor-shell {
+  --syn-keyword: #9a4526;
+  --syn-string: #2a6248;
+  --syn-comment: #667069;
+  --syn-number: #7c520b;
+  --syn-variable: #213b3a;
+  --syn-type: #2a5f7d;
+  --syn-function: #1e6764;
+  --syn-tag: #97423f;
+  --syn-attribute: #76520e;
+  --syn-punct: #58645e;
+  --syn-meta: #7a4a33;
+}
+
+/* ---------- Terminal scrollbars: warm taupe / sea teal ---------- */
+:root[data-theme="seasalt-dawn"] .terminal-host .xterm .xterm-viewport {
+  scrollbar-color: rgba(112, 96, 70, 0.30) transparent;
+}
+:root[data-theme="seasalt-dawn"] .terminal-host .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+  background: rgba(112, 96, 70, 0.28);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+:root[data-theme="seasalt-dawn"] .terminal-host .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 103, 100, 0.46);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}

@@ -6,7 +6,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 
 ## 下载与运行
 
-- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.7.4-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
+- 前往 [Releases](https://github.com/xiaohecloud/rustshell/releases) 下载 `RustShell-0.8.0-windows-x64.zip`（包含 `rustshell.exe`、README 与运行说明），或直接下载单文件 `rustshell.exe`。
 - 系统要求：**Windows 10 / 11 x64**，以及 **Microsoft Edge WebView2 Runtime**（Windows 11 与正常更新的 Windows 10 一般自带；若缺少请安装微软官方的 Evergreen WebView2 Runtime）。单个 exe 约 6.3 MB，无需安装，直接运行。
 - 浏览器预览：安装好 Node.js / pnpm 后可执行 `pnpm install && pnpm dev`，或直接打开已部署的 Vite 预览页面（自动使用模拟后端，不连接真实服务器）。
 
@@ -41,7 +41,7 @@ Rust 负责 SSH 协议、伪终端、SFTP 与凭据存储；TypeScript + React �
 - **默认会话属性（多套配置 + 多认证方式顺序尝试 + 免保存直连）**：在设置中管理“配置1”“配置2”等多套命名默认属性，可添加、编辑、删除配置，点击圆点选择当前使用，并通过总开关启用或关闭。每套配置可包含多个按顺序尝试的认证方式（每个方式独立用户名，密码或公钥 + 可选口令），登录失败自动换下一种；顶部快速连接输入 `host` 或 `user@host[:port]` 回车即按当前配置直连，**不会创建已保存会话**；新建会话对话框也会自动带入当前配置并提供“仅本次连接”；所有认证方式都失败时会自动弹出“手动认证”窗口，可切换 **密码 / 公钥**（私钥文件 + 可选口令）并手动输入用户名和凭据继续连接（仅本次连接）。
 - **快速连接**：顶部输入 `host`、`user@host[:port]`、`host:port`、`[ipv6]:port` 或 `ssh://user@host:port`；默认属性已启用且当前配置可用时直接连接，否则打开预填的连接对话框。
 - **OpenSSH 配置（~/.ssh/config + ProxyJump）**：设置中可开启/关闭并查看本机 OpenSSH 配置解析结果；快速连接、新建会话或设置页的 Host 别名“连接”会自动匹配 Host / Match originalhost 规则，套用 HostName、User、Port、IdentityFile 与 ProxyJump（支持多级跳板机），效果类似在 cmd 中直接执行 `ssh 192.168.50.1`；跳板机使用其配置或默认私钥认证。
-- **设置**：9 套主题（深海夜色、清爽浅色、Tokyo Night、Catppuccin Mocha、Nord、Dracula、Gruvbox Dark、One Dark、Solarized Light）、内置 5 款开源编程字体 + 系统字体、字号、光标样式、光标闪烁、回滚缓冲、选中即复制、关闭标签前确认、**自动信任新服务器密钥**（首次连接免弹确认，密钥变化仍警告）；右侧实时预览同步主题配色、字体、实际字号与光标样式，并立即应用到已打开终端。
+- **设置**：10 套主题（深海夜色、清爽浅色、Tokyo Night、Catppuccin Mocha、Nord、Dracula、Gruvbox Dark、One Dark、Solarized Light、海盐晨光）、内置 5 款开源编程字体 + 系统字体、字号、光标样式、光标闪烁、回滚缓冲、选中即复制、关闭标签前确认、**自动信任新服务器密钥**（首次连接免弹确认，密钥变化仍警告）；右侧实时预览同步主题配色、字体、实际字号与光标样式，并立即应用到已打开终端。
 - **凭据加密**：勾选记住的密码 / 私钥口令使用 AES-256-GCM 加密后保存在本机应用数据目录。
 - **浏览器预览模式**：没有 Tauri 运行时（例如直接打开 Vite 开发服务器）时，自动切换到模拟后端，用于体验交互与布局；界面会明确标注“浏览器预览 / 演示数据”。
 
@@ -158,7 +158,9 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 
 ### 主题、字体与实时预览
 
-- **9 套主题**：深海夜色（默认深色）、清爽浅色、Tokyo Night、Catppuccin Mocha、Nord、Dracula、Gruvbox Dark、One Dark、Solarized Light。每个主题同时提供界面配色和终端 ANSI 配色（背景、前景、16 色、光标、选区、滚动条），在“设置 → 外观”的缩略图中选择后立即生效并保存。
+- **10 套主题**：深海夜色（默认深色）、清爽浅色、Tokyo Night、Catppuccin Mocha、Nord、Dracula、Gruvbox Dark、One Dark、Solarized Light、海盐晨光。每个主题同时提供界面配色和终端 ANSI 配色（背景、前景、16 色、光标、选区、滚动条），在“设置 → 外观”的缩略图中选择后立即生效并保存。
+  - **海盐晨光（seasalt-dawn）**：暖米白/燕麦/浅麻布纸色表面，深海青作文字、主强调与焦点环，陶土橙与暖阳黄作少量点缀，终端为暖纸底 `#faf6ec`、深松烟墨前景 `#213b3a`、陶土光标 `#c25b2d`。欢迎页在 `:root[data-theme="seasalt-dawn"]` 作用域内移除蓝紫 blur 光球与冷色网格，品牌标题改为实色深青，主操作卡片/图标去掉青→靛蓝渐变，激活标签条、SFTP 进度条、滚动条、hover/选中/禁用与错误/成功/警告状态改用暖灰褐边框与海青/陶土/苔绿/赭黄；内置编辑器使用同主题的浅色语法高亮。其余 9 套主题输出保持不变，默认主题仍是深海夜色。
+  - **海盐晨光验证**：真实 Chrome 浏览器预览（mock 后端）中，设置页显示为第 10 张暖纸缩略图 + 太阳图标卡片；点击后 `document.documentElement.dataset.theme === "seasalt-dawn"`、`dataset.themeMode === "light"` 且写入 localStorage，刷新后保持；欢迎页、设置弹窗、侧栏、顶栏、状态栏、新建会话对话框、SFTP 面板与终端均为协调的暖纸/海青/陶土配色；切换到清爽浅色、Solarized Light、深海夜色不受影响；控制台 0 报错、0 外部请求。截图见 `docs/screenshots/seasalt-dawn/`：`before-light-settings.png`、`welcome.png`、`settings.png`、`terminal.png`、`new-session-dialog.png`、`sftp-panel.png`、`editor.png`。
 - **字体**：内置 5 款开源等宽字体（JetBrains Mono、Fira Code、IBM Plex Mono、Source Code Pro、Geist Mono，SIL Open Font License，随应用离线提供 latin 子集 woff2），并保留系统字体 Cascadia Mono 与 Consolas 选项；中文等非拉丁字符自动回退到系统字体。
 - **实时预览**：右侧预览会使用当前主题的终端配色，按真实字体和实际字号（11–24px，不再截断）渲染，正确显示方块 / 下划线 / 竖线三种光标以及闪烁开关；预览下方提示会同步显示当前主题、字体、字号与光标状态。
 - **立即应用**：主题、字体、字号、光标样式 / 闪烁、回滚缓冲修改后立即更新所有已打开的终端（并重新计算终端行列数），无需重连或重启。
@@ -309,7 +311,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 # 主机密钥拒绝、密码错误、公钥认证、SFTP 子系统文件操作、SFTP exec 兼容模式回退、shell 交互、上传/下载/重命名/递归删除、远程监控 /proc 解析与 SSH exec 采集
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 
-# 前端测试：19 个 Vitest 测试（工具函数、多配置/认证方式摘要、9 套主题调色板）
+# 前端测试：33 个 Vitest 测试（工具函数、当前目录跟踪/提示符解析、终端复制 Tab/原始输出恢复、10 套主题调色板与对比度、编辑器语言识别）
 pnpm test
 
 # 类型检查 + 生产构建
@@ -319,7 +321,7 @@ pnpm build
 本次交付前已实际验证：
 
 - `cargo test --lib`：21 passed。
-- `pnpm test`：31 passed（含编辑器语言识别、当前目录跟踪/提示符解析、终端复制 Tab 恢复与原始输出行恢复测试）。
+- `pnpm test`：33 passed（含编辑器语言识别、当前目录跟踪/提示符解析、终端复制 Tab 恢复与原始输出行恢复测试，以及第 10 套“海盐晨光”主题配色/关键色值/正文与终端 16 色对比度断言）。
 - `pnpm build`：TypeScript 无错误，Vite 构建成功。
 - 浏览器预览端到端操作（模拟后端）：
   - 基础流程：打开本地终端、输入命令、SSH 主机密钥确认、信任后连接、密码错误重试、快速连接、SFTP 新建 / 上传 / 重命名 / 删除 / 下载、快捷命令发送、终端搜索、深浅主题切换、关闭与重连。
@@ -327,7 +329,7 @@ pnpm build
   - 自动信任新服务器密钥：在设置 → 安全与数据开启后，快速连接全新主机 `autotrust.example.com` 未出现“确认服务器身份”对话框，直接完成连接且未新增已保存会话；关闭该选项后，快速连接 `manualtrust.example.com` 重新弹出主机密钥确认框。
   - 多会话同步输入：在全新预览打开 3 个本地终端标签，于“同步输入”对话框全选启用后，在活动终端输入 `echo SYNC_ALL_1` 回车，三个标签均显示命令与 `SYNC_ALL_1` 输出；取消勾选第一个标签并“保存并同步”后，在第三个标签输入 `echo SYNC_PARTIAL`，仅第二、第三个标签收到，未勾选的第一个标签不受影响；切换到未勾选的第一个标签输入 `echo NO_SYNC_1`，其他标签未收到；点击横幅“关闭同步”后在第三个标签输入 `echo AFTER_STOP`，仅当前标签收到；重新全选启用后点击快捷命令栏“查看磁盘 df -h”，所有同步标签均收到该命令；同步按钮数量、标签同步标记、横幅提示、未加入会话的“加入当前会话”，以及“全不选”时“启用同步”按钮禁用均符合预期。
   - 标签栏溢出与单会话退出同步：打开多个本地标签直到标签栏出现横向溢出，出现左右滚动按钮且新建 / 切换标签时当前标签自动滚入可见区域，点击左右按钮可以横向滚动查看被遮挡的前后标签；在 3 个标签全选同步后点击横幅“关闭当前会话同步”，当前会话被移出同步组（同步标记消失，横幅显示“当前会话未加入”与“加入当前会话”，组内仍保留 2 个会话），在未加入的当前会话输入 `echo CUR_OFF_OK` 不会同步到其他会话；切到仍在组内的第一个标签输入 `echo GROUP_STILL` 后，第二个标签收到而第三个未收到。
-  - 主题、字体与实时预览：设置中 9 套主题卡片均显示各自的配色缩略图与色板；切换到 Tokyo Night 后界面/弹窗/预览背景与强调色立即变化，切换到 Dracula 后侧栏、按钮、欢迎页渐变与背景变为紫调，切换到 Solarized Light 后界面与终端预览变为米色浅色主题；打开本地终端后切换主题，xterm 终端背景、前景与配色实时更新；将字体改为 JetBrains Mono（内置）并把字号调到 20px 后，预览字体明显改变、字号真实增大，提示行同步为“Tokyo Night · JetBrains Mono · 20px · 下划线光标（闪烁）”；在 方块 / 下划线 / 竖线 间切换时光标形状与提示同步变化，取消“光标闪烁”后预览光标停止闪烁；切换 Solarized Light 后终端背景同步变为米色。
+  - 主题、字体与实时预览：设置中 10 套主题卡片均显示各自的配色缩略图与色板；其中海盐晨光卡片显示暖纸缩略图与太阳图标，点击后界面、弹窗、欢迎页、侧栏、顶栏、状态栏、对话框与终端均切换为暖纸/海青/陶土配色，刷新后保持，控制台 0 报错、0 外部请求；切换到 Tokyo Night 后界面/弹窗/预览背景与强调色立即变化，切换到 Dracula 后侧栏、按钮、欢迎页渐变与背景变为紫调，切换到 Solarized Light 后界面与终端预览变为米色浅色主题；打开本地终端后切换主题，xterm 终端背景、前景与配色实时更新；将字体改为 JetBrains Mono（内置）并把字号调到 20px 后，预览字体明显改变、字号真实增大，提示行同步为“Tokyo Night · JetBrains Mono · 20px · 下划线光标（闪烁）”；在 方块 / 下划线 / 竖线 间切换时光标形状与提示同步变化，取消“光标闪烁”后预览光标停止闪烁；切换 Solarized Light 后终端背景同步变为米色。
   - 快捷命令快捷键：预览的快捷命令栏显示 `Ctrl+F1`–`Ctrl+F4` 快捷键标签；v0.3.1 起按 `Ctrl+F1`、`Ctrl+F2` 只把第 1、2 条演示快捷命令插入当前会话，不自动回车（命令末尾缺少空白时自动补一个空格），可继续输入参数，按 Enter 才执行；验证了 F1–F12 在终端自定义按键处理中正确放行给全局快捷键。
   - 默认配置失败后手动认证：新建默认配置“失败测试”（2 种密码方式均为 `wrong`，端口 2200）并设为当前；快速连接 `manual.example.com` 并信任主机密钥后，两种认证方式均失败并弹出“手动认证”窗口（提示 2 种方式失败及最后错误，用户名预填 root）；输入 `bob / wrong` 时错误显示在窗口内且窗口保持打开；改为 `bob / demo` 后连接成功为 `bob@manual.example.com:2200`，已保存会话数保持 6、未新增会话。
   - 手动认证支持公钥：在“手动认证”窗口中切换到“公钥”，私钥文件与私钥口令占位/浏览按钮正常显示；填入测试私钥路径与口令后点击“连接”，成功建立 `root@manual.example.com:2200` 会话，证明手动认证不再只支持密码。

@@ -6,6 +6,7 @@ import "./styles/terminal.css";
 import "./styles/overlays.css";
 import "./styles/sftp.css";
 import "./styles/editor.css";
+import "./styles/seasalt-dawn.css";
 import { App } from "./App";
 import { getBackend } from "./lib/backend";
 

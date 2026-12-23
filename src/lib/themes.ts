@@ -105,6 +105,10 @@ interface CoreTheme {
     brightCyan: string;
     brightWhite: string;
   };
+  /** Optional per-theme UI token overrides (keeps the shared derivation intact for the other themes). */
+  uiOverrides?: Partial<ThemeUi>;
+  /** Optional per-theme terminal token overrides (for example warm scrollbar colors). */
+  terminalOverrides?: Partial<ITheme>;
 }
 
 function buildTheme(core: CoreTheme): RustTheme {
@@ -140,6 +144,7 @@ function buildTheme(core: CoreTheme): RustTheme {
     gridLine: dark ? "rgba(148, 163, 184, 0.045)" : "rgba(15, 23, 42, 0.04)",
     glowA: rgba(accentRgb, dark ? 0.14 : 0.15),
     glowB: rgba(purpleRgb, dark ? 0.12 : 0.1),
+    ...core.uiOverrides,
   };
   const t = core.term;
   const terminal: ITheme = {
@@ -168,6 +173,7 @@ function buildTheme(core: CoreTheme): RustTheme {
     scrollbarSliderBackground: dark ? "rgba(148, 163, 184, 0.18)" : "rgba(15, 23, 42, 0.16)",
     scrollbarSliderHoverBackground: dark ? "rgba(148, 163, 184, 0.32)" : "rgba(15, 23, 42, 0.28)",
     scrollbarSliderActiveBackground: dark ? "rgba(148, 163, 184, 0.42)" : "rgba(15, 23, 42, 0.36)",
+    ...core.terminalOverrides,
   };
   return { id: core.id, label: core.label, mode: core.mode, ui, terminal };
 }
@@ -585,7 +591,79 @@ const CORES: CoreTheme[] = [
       brightWhite: "#fdf6e3",
     },
   },
+  {
+    id: "seasalt-dawn",
+    label: "海盐晨光",
+    mode: "light",
+    surfaces: {
+      bgApp: "#f2ebdd",
+      bgSidebar: "#efe7d6",
+      bgTopbar: "#f7f2e7",
+      bgTabbar: "#ebe2cf",
+      bgTerminal: "#faf6ec",
+      bgElevated: "#fcf9f2",
+      bgModal: "#fbf7ee",
+      bgInput: "#f4eee1",
+    },
+    text: "#183333",
+    textSecondary: "#385451",
+    textMuted: "#526058",
+    accent: "#1e6764",
+    accentContrast: "#fbf7ee",
+    success: "#2a6348",
+    warning: "#7c520b",
+    danger: "#9c3628",
+    purple: "#964322",
+    uiOverrides: {
+      bgHover: "rgba(98, 82, 56, 0.07)",
+      bgHoverStrong: "rgba(98, 82, 56, 0.12)",
+      bgActive: "rgba(30, 103, 100, 0.10)",
+      bgChip: "rgba(98, 82, 56, 0.075)",
+      border: "#d5c7ae",
+      borderStrong: "#81735b",
+      accentStrong: "#15514f",
+      accentSoft: "rgba(30, 103, 100, 0.085)",
+      successSoft: "rgba(42, 99, 72, 0.11)",
+      warningSoft: "rgba(124, 82, 11, 0.10)",
+      dangerSoft: "rgba(156, 54, 40, 0.09)",
+      purpleSoft: "rgba(150, 67, 34, 0.10)",
+      shadowSm: "0 5px 16px rgba(78, 60, 36, 0.10)",
+      shadowLg: "0 26px 64px rgba(62, 45, 26, 0.20)",
+      backdrop: "rgba(44, 37, 25, 0.42)",
+      gridLine: "rgba(103, 88, 62, 0.045)",
+      glowA: "rgba(203, 157, 96, 0.10)",
+      glowB: "rgba(30, 103, 100, 0.05)",
+    },
+    terminalOverrides: {
+      scrollbarSliderBackground: "rgba(112, 96, 70, 0.26)",
+      scrollbarSliderHoverBackground: "rgba(112, 96, 70, 0.42)",
+      scrollbarSliderActiveBackground: "rgba(30, 103, 100, 0.50)",
+    },
+    term: {
+      bg: "#faf6ec",
+      fg: "#213b3a",
+      cursor: "#c25b2d",
+      selection: "rgba(30, 103, 100, 0.22)",
+      black: "#2d2a24",
+      red: "#a33a2b",
+      green: "#2e6b4f",
+      yellow: "#8a5a12",
+      blue: "#275c86",
+      magenta: "#8a3e5c",
+      cyan: "#176b70",
+      white: "#49615b",
+      brightBlack: "#726a5a",
+      brightRed: "#b84a2f",
+      brightGreen: "#337a58",
+      brightYellow: "#94620b",
+      brightBlue: "#30699c",
+      brightMagenta: "#a04b6b",
+      brightCyan: "#0e787b",
+      brightWhite: "#123334",
+    },
+  },
 ];
+
 
 export const THEMES: RustTheme[] = CORES.map(buildTheme);
 
